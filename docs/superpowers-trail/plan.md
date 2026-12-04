@@ -203,15 +203,15 @@
     - `summarize_run(run_summary: dict[str, Any]) -> dict[str, Any]` (`Reporter`)
     - `.llm_call_count -> int`
 
-- [ ] **Step 1: Write failing tests in `tests/test_agents.py`**
+- [x] **Step 1: Write failing tests in `tests/test_agents.py`**
   - With `LLM_PROVIDER=none`, `profile_recording` + `select_strategy` picks `"fft"` for 12 kHz periodic CWRU-like signal and `"zscore"` for 1 Hz 8-channel SKAB-like signal.
   - Verify all 5 agent steps write `NN_<agent>.md` via `RunLogger` with `fallback` mode, `llm_call_count == 0`.
   - Verify diagnosis caching prevents repeated calls on identical flagged signatures.
   - Verify `crewAI` real agent construction works cleanly when `LLM_PROVIDER=ollama` or `gemini` (unit-tested with mock/local check and verified live in Task 9 `make demo`).
-- [ ] **Step 2: Run tests to verify failure**
-- [ ] **Step 3: Implement `llm.py`, `tools.py`, `crew.py`**
-- [ ] **Step 4: Run tests to verify pass**
-- [ ] **Step 5: Commit Task 7**
+- [x] **Step 2: Run tests to verify failure**
+- [x] **Step 3: Implement `llm.py`, `tools.py`, `crew.py`**
+- [x] **Step 4: Run tests to verify pass**
+- [x] **Step 5: Commit Task 7**
 
 ---
 

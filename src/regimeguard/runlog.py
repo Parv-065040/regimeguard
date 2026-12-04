@@ -40,8 +40,9 @@ def _unique_run_dir(runs_root: Path) -> Path:
 
 
 def _slugify(agent_name: str) -> str:
-    """Convert an agent display name into a clean lowercase filename token."""
-    cleaned = re.sub(r"[^a-z0-9]+", "_", agent_name.strip().lower()).strip("_")
+    """Convert an agent display name into a clean lowercase snake_case filename token."""
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", agent_name.strip())
+    cleaned = re.sub(r"[^a-z0-9]+", "_", snake.lower()).strip("_")
     return cleaned or "agent"
 
 
