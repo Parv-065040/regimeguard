@@ -1,0 +1,84 @@
+"""Integration tests for the end-to-end RegimeGuard pipeline and CLI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import numpy as np
+
+from regimeguard.data.loaders import Recording
+from regimeguard.pipeline import PipelineResult, load_config, run_pipeline
+
+
+def _cwru_pair() -> tuple[Recording, Recording]:
+    fs = 12000.0
+    t = np.arange(4096, dtype=np.float64) / fs
+    shaft = 1797.0 / 60.0
+    normal = 0.15 * np.sin(2.0 * np.pi * shaft * t)
+    outer_hz = 3.5848 * shaft
+    carrier = np.sin(2.0 * np.pi * 2800.0 * t)
+    faulty = normal + 0.4 * (1.0 + 0.9 * np.sin(2.0 * np.pi * outer_hz * t)) * carrier
+
+    ref = Recording("ref_0hp", "cwru", fs, ["DE_time"], normal.reshape(-1, 1), np.zeros(len(t), dtype=int), "normal_0hp", 1797.0)
+    target = Recording("fault_or", "cwru", fs, ["DE_time"], faulty.reshape(-1, 1), np.ones(len(t), dtype=int), "fault_or", 1797.0)
+    return ref, target
+
+
+def _skab_pair() -> tuple[Recording, Recording]:
+    rng = np.random.default_rng(19)
+    ref_sig = rng.normal(1.0, 0.05, size=(120, 8))
+    tgt_sig = rng.normal(1.0, 0.05, size=(120, 8))
+    tgt_sig[60:120, :3] += 0.9
+    labels = np.zeros(120, dtype=int)
+    labels[60:120] = 1
+    cols = [f"s{i}" for i in range(8)]
+    ref = Recording("skab_ref", "skab", 1.0, cols, ref_sig, np.zeros(120, dtype=int), "normal")
+    target = Recording("skab_tgt", "skab", 1.0, cols, tgt_sig, labels, "valve1")
+    return ref, target
+
+
+def test_run_pipeline_offline_routes_cwru_fft_and_skab_zscore(tmp_path: Path) -> None:
+    cfg = load_config(Path("config/default.yaml"))
+    cfg["paths"]["runs_dir"] = str(tmp_path / "runs")
+
+    cwru_ref, cwru_tgt = _cwru_pair()
+    res_cwru = run_pipeline(cwru_tgt, [cwru_ref], cfg, llm_provider="none", decision_backend="heuristic")
+    assert isinstance(res_cwru, PipelineResult)
+    assert res_cwru.method_selected == "fft"
+    assert res_cwru.llm_call_count == 0
+    assert any(w.decision.regime_status == "anomaly" for w in res_cwru.window_results)
+    assert (res_cwru.run_dir / "actions.md").exists()
+    assert (res_cwru.run_dir / "tickets.csv").exists()
+    assert len(list(res_cwru.run_dir.glob("*.md"))) >= 5
+
+    skab_ref, skab_tgt = _skab_pair()
+    res_skab = run_pipeline(skab_tgt, [skab_ref], cfg, llm_provider="none", decision_backend="heuristic")
+    assert res_skab.method_selected == "zscore"
+    assert any(w.decision.regime_status == "anomaly" for w in res_skab.window_results)
+
+
+def test_cli_demo_offline_runs_cleanly(tmp_path: Path) -> None:
+    out_json = tmp_path / "summary.json"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "regimeguard.cli",
+            "--demo",
+            "--offline",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--output-json",
+            str(out_json),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    summary = json.loads(out_json.read_text(encoding="utf-8"))
+    assert summary["llm_call_count"] == 0
+    assert summary["method_selected"] in {"fft", "zscore"}
