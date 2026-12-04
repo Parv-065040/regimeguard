@@ -22,3 +22,10 @@ This file records every design choice made when `docs/BUILD_PROMPT.md` left an i
 ## D05 — Superpowers Evidence Trail & Git Branching
 - **Context:** Repo started with zero commits on `master`.
 - **Decision:** Make an initial commit on `master` containing `docs/BUILD_PROMPT.md`, `.gitignore`, `docs/DECISIONS.md`, `docs/superpowers-trail/spec.md`, and `docs/superpowers-trail/plan.md`, then execute implementation on a dedicated feature branch `feat/regimeguard-mvp` and merge cleanly back to `master` during `finishing-a-development-branch` after all tests and verification gates pass.
+
+## D06 — Verified `laya==0.5.12` and `crewai==1.15.49` APIs
+- **Context:** Section 0.5 requires verifying installed package APIs before writing code.
+- **Decision:**
+  - `laya==0.5.12` exposes `laya.load(...)` and `laya.decide(agent, state, schema=PydanticModel, return_details=True)` returning `laya.structured.DecisionResult` (`.values`, `.confidence`, `.probabilities`, `.answer_confidence`). Because `laya.load()` pulls HuggingFace Hub weights on first use, `LayaBackend` checks/loads lazily (and respects offline/unavailabilities by falling back cleanly to `HeuristicBackend`).
+  - `crewai==1.15.49` exposes `crewai.LLM`, `crewai.Agent`, `crewai.Task`, `crewai.Crew`, and `crewai.tools.tool`. At import time, `crewai` reads `LOCALAPPDATA/crewai/credentials/secret.key` for tracing; therefore `agents/llm.py` imports `crewai` lazily only when `LLM_PROVIDER` is `ollama` or `gemini`, and ensures a writable `LOCALAPPDATA`/telemetry-disabled environment if the user's `LOCALAPPDATA` is read-only.
+

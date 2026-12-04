@@ -1,0 +1,40 @@
+# RegimeGuard default configuration
+
+signal:
+  cwru_window_size: 2048
+  cwru_step_size: 2048
+  skab_window_size: 60
+  skab_step_size: 30
+  sampling_rate_high_threshold_hz: 500.0
+  envelope_bandpass_hz: [500.0, 5000.0]
+  envelope_tolerance_hz: 5.0
+  fft_bands:
+    low: [0.0, 200.0]
+    mid: [200.0, 1500.0]
+    high: [1500.0, 6000.0]
+
+regime:
+  distance_threshold: 2.5
+  min_samples_per_regime: 3
+
+decision:
+  backend: laya  # laya | jev_api | heuristic (laya falls back to heuristic if unavailable)
+  zscore_anomaly_threshold: 3.5
+  defect_energy_anomaly_threshold: 0.20
+  review_confidence_threshold: 0.70
+  high_severity_threshold: 0.75
+
+agents:
+  llm_provider: none  # overridden by LLM_PROVIDER env var if set
+  ollama_model: llama3.2:3b-instruct-q4_K_M
+  gemini_model: gemini-2.0-flash
+  cache_diagnoses: true
+
+actions:
+  n8n_webhook_url: http://localhost:5678/webhook/regimeguard-decision
+  timeout_seconds: 3.0
+
+paths:
+  data_dir: data
+  runs_dir: runs
+  results_dir: results

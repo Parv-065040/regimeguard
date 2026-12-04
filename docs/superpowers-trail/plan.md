@@ -43,15 +43,15 @@
 **Interfaces:**
 - Produces: Installed Python 3.11 `.venv`, `config/default.yaml` schema, `Makefile` targets (`setup`, `test`, `demo-offline`, `demo`, `eval`).
 
-- [ ] **Step 1: Create `.gitignore`, `LICENSE` (MIT), `.env.example`, `pyproject.toml`, `config/default.yaml`, and initial `Makefile`**
+- [x] **Step 1: Create `.gitignore`, `LICENSE` (MIT), `.env.example`, `pyproject.toml`, `config/default.yaml`, and initial `Makefile`**
   - `.gitignore` excludes `.venv/`, `data/`, `runs/`, `.superpowers/`, `.worktrees/`, `.env`, `__pycache__/`, `*.pyc`, `.pytest_cache/`.
   - `config/default.yaml` defines `signal`, `regime`, `decision`, `agents`, `actions`, `paths`.
-- [ ] **Step 2: Create Python 3.11 virtual environment and verify/install dependencies (`numpy`, `scipy`, `scikit-learn`, `pandas`, `matplotlib`, `pyyaml`, `requests`, `python-dotenv`, `pytest`, `streamlit`, `crewai`, `laya`)**
+- [x] **Step 2: Create Python 3.11 virtual environment and verify/install dependencies (`numpy`, `scipy`, `scikit-learn`, `pandas`, `matplotlib`, `pyyaml`, `requests`, `python-dotenv`, `pytest`, `streamlit`, `crewai`, `laya`)**
   - Run `uv venv --python 3.11 .venv` (or fallback documented in `docs/DECISIONS.md`), install packages, test `import crewai`, `import laya` (check PyPI availability & API with `help()`), and pin working versions in `requirements.txt`.
-- [ ] **Step 3: Create package skeleton `src/regimeguard/__init__.py` and verify `pytest` runs cleanly**
+- [x] **Step 3: Create package skeleton `src/regimeguard/__init__.py` and verify `pytest` runs cleanly**
   - Run: `.venv/Scripts/python.exe -m pytest --version`
   - Expected: `pytest` prints version and exits 0.
-- [ ] **Step 4: Commit scaffold & verified `requirements.txt`**
+- [x] **Step 4: Commit scaffold & verified `requirements.txt`**
 
 ---
 
