@@ -176,12 +176,12 @@
 - Produces:
   - `RunLogger(runs_root: Path)`: creates `runs/YYYY-MM-DD_HH-MM-SS/`, `.log_agent_step(step_num: int, agent_name: str, input_summary: str, reasoning: str, output_data: dict[str, Any], mode: Literal["llm", "fallback"]) -> Path`, `.run_dir -> Path`
 
-- [ ] **Step 1: Write failing tests in `tests/test_runlog.py`**
+- [x] **Step 1: Write failing tests in `tests/test_runlog.py`**
   - Verify timestamped directory creation and exact `01_profiler.md` markdown formatting containing input summary, reasoning, JSON block, ISO timestamp, and `llm`/`fallback` marker.
-- [ ] **Step 2: Run tests to verify failure**
-- [ ] **Step 3: Implement `src/regimeguard/runlog.py`**
-- [ ] **Step 4: Run tests to verify pass**
-- [ ] **Step 5: Commit Task 6**
+- [x] **Step 2: Run tests to verify failure**
+- [x] **Step 3: Implement `src/regimeguard/runlog.py`**
+- [x] **Step 4: Run tests to verify pass**
+- [x] **Step 5: Commit Task 6**
 
 ---
 
