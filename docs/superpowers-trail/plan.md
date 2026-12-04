@@ -131,14 +131,14 @@
   - `RegimeMatch(regime_name: str | None, distance: float, is_known: bool, feature_vector: np.ndarray)`
   - `RegimeFingerprinter`: `.extract_features(window_1d: np.ndarray, sampling_rate_hz: float) -> np.ndarray`, `.fit(labeled_windows: dict[str, list[np.ndarray]], sampling_rate_hz: float) -> RegimeFingerprinter`, `.match(window_1d: np.ndarray, sampling_rate_hz: float) -> RegimeMatch`, `.save(path: Path) -> None`, `.load(path: Path) -> RegimeFingerprinter`
 
-- [ ] **Step 1: Write failing tests in `tests/test_regime.py`**
+- [x] **Step 1: Write failing tests in `tests/test_regime.py`**
   - Fit fingerprinter on `load_0hp` (sine 30 Hz amp 1.0) and `load_2hp` (sine 29 Hz amp 1.8).
   - Assert a normal `load_2hp` sample matches `load_2hp` with `is_known == True`.
   - Assert a strongly shifted unseen frequency/amplitude matches with `is_known == False` (`regime_name is None`).
-- [ ] **Step 2: Run tests to verify failure**
-- [ ] **Step 3: Implement `src/regimeguard/regime/fingerprint.py`**
-- [ ] **Step 4: Run tests to verify pass**
-- [ ] **Step 5: Commit Task 4**
+- [x] **Step 2: Run tests to verify failure**
+- [x] **Step 3: Implement `src/regimeguard/regime/fingerprint.py`**
+- [x] **Step 4: Run tests to verify pass**
+- [x] **Step 5: Commit Task 4**
 
 ---
 
