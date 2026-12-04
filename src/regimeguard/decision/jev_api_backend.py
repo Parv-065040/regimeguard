@@ -73,11 +73,16 @@ class JevApiDecisionEngine(DecisionEngine):
             )
             resp.raise_for_status()
             data = resp.json()
+            status = data["regime_status"]
+            if status not in {"known_state", "new_state", "anomaly"}:
+                raise ValueError(f"Invalid regime_status from Jev API: {status!r}")
+            severity = max(0.0, min(1.0, float(data["severity"])))
+            confidence = max(0.0, min(1.0, float(data.get("confidence", 0.8))))
             return DecisionResult(
-                regime_status=data["regime_status"],
-                severity=float(data["severity"]),
+                regime_status=status,
+                severity=severity,
                 needs_human_review=bool(data["needs_human_review"]),
-                confidence=float(data.get("confidence", 0.8)),
+                confidence=confidence,
                 rationale=str(data.get("rationale", "Hosted Jev classification.")),
                 backend="jev_api",
             )

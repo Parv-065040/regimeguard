@@ -54,3 +54,11 @@ def test_regime_fingerprinter_raises_if_unfitted() -> None:
     fp = RegimeFingerprinter()
     with pytest.raises(RuntimeError, match="fitted"):
         fp.match(np.zeros(256), 1000.0)
+
+
+def test_regime_fingerprinter_constant_windows_no_nan() -> None:
+    fp = RegimeFingerprinter().fit({"flat": [np.full(512, 3.0) for _ in range(3)]}, 1000.0)
+    match = fp.match(np.full(512, 3.0), 1000.0)
+    assert np.isfinite(match.distance)
+    assert match.is_known is True
+

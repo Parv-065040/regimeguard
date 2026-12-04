@@ -84,6 +84,8 @@ def load_cwru_mat(
         channel_names.append("FE_time")
 
     signals = np.column_stack(channels)
+    if signals.shape[0] == 0:
+        raise ValueError(f"CWRU recording is empty: {path}")
     labels = np.full(signals.shape[0], int(default_label), dtype=np.int64)
     inferred_regime = regime_label or path.stem
     return Recording(
@@ -111,10 +113,13 @@ def load_skab_csv(
     if not sensor_cols:
         raise ValueError(f"No sensor columns found in SKAB CSV: {path}")
 
+    if df.empty:
+        raise ValueError(f"SKAB CSV is empty: {path}")
     signals = df[sensor_cols].astype(np.float64).to_numpy()
     labels: np.ndarray | None = None
-    if "anomaly" in df.columns:
-        labels = df["anomaly"].fillna(0).astype(np.int64).to_numpy()
+    anomaly_col = next((c for c in df.columns if c.lower() == "anomaly"), None)
+    if anomaly_col is not None:
+        labels = df[anomaly_col].fillna(0).astype(np.int64).to_numpy()
 
     inferred_regime = regime_label or path.parent.name
     return Recording(
@@ -131,9 +136,12 @@ def load_skab_csv(
 
 
 def _infer_cwru_meta(path: Path) -> tuple[str, int]:
-    """Infer CWRU regime name and binary label from filename or parent folder."""
-    lowered = str(path).lower()
-    is_normal = "normal" in lowered or path.stem in {"97", "98", "99", "100"}
+    """Infer CWRU regime name and binary label from filename or immediate folder."""
+    stem = path.stem.lower()
+    parent = path.parent.name.lower()
+    if "fault" in stem or "fault" in parent:
+        return path.stem, 1
+    is_normal = "normal" in stem or parent == "normal" or path.stem in {"97", "98", "99", "100"}
     return path.stem, 0 if is_normal else 1
 
 
@@ -148,7 +156,11 @@ def load_dataset_directory(dataset: str, root: Path) -> list[Recording]:
             recordings.append(load_cwru_mat(mat_file, regime_label=regime, default_label=label))
         return recordings
     if kind == "skab":
-        files = sorted(p for p in root.rglob("*.csv") if "anomaly-free" not in p.name.lower() or p.parent.name != "other")
+        # Keep anomaly-free baseline plus labeled fault runs; skip duplicate files in 'other' if named anomaly-free.
+        files = sorted(
+            p for p in root.rglob("*.csv")
+            if not (p.parent.name == "other" and "anomaly-free" in p.name.lower())
+        )
         return [load_skab_csv(csv_file) for csv_file in files]
     raise ValueError(f"Unsupported dataset kind: {dataset}")
 

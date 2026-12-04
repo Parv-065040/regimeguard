@@ -84,3 +84,23 @@ def test_synthetic_fixture_suite_loads_via_directory_loader(tmp_path: Path) -> N
     skab_recs = load_dataset_directory("skab", tmp_path / "skab")
     assert len(cwru_recs) == len(paths["cwru"])
     assert len(skab_recs) == len(paths["skab"])
+
+
+def test_empty_cwru_or_skab_raises_and_parent_normal_folder_does_not_mislabel(tmp_path: Path) -> None:
+    empty_mat = tmp_path / "empty.mat"
+    savemat(empty_mat, {"X_DE_time": np.zeros((0, 1))})
+    with pytest.raises(ValueError, match="empty"):
+        load_cwru_mat(empty_mat)
+
+    empty_csv = tmp_path / "empty.csv"
+    empty_csv.write_text("datetime;Accelerometer1RMS;anomaly\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="empty"):
+        load_skab_csv(empty_csv)
+
+    nested_dir = tmp_path / "normal_vs_fault"
+    nested_dir.mkdir()
+    fault_mat = nested_dir / "105.mat"
+    savemat(fault_mat, {"X105_DE_time": np.ones((64, 1))})
+    recs = load_dataset_directory("cwru", nested_dir)
+    assert int(recs[0].labels[0]) == 1
+

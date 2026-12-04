@@ -229,14 +229,14 @@
   - `LocalDispatcher(run_dir: Path)`: `.dispatch(payload: dict[str, Any]) -> dict[str, Any]` (appends to `actions.md` and `tickets.csv`)
   - `N8nClient(webhook_url: str, fallback: LocalDispatcher)`: `.dispatch(payload: dict[str, Any]) -> dict[str, Any]` (POSTs JSON to webhook; falls back to `LocalDispatcher` when unreachable)
 
-- [ ] **Step 1: Write failing tests in `tests/test_actions.py`**
+- [x] **Step 1: Write failing tests in `tests/test_actions.py`**
   - Test `LocalDispatcher` writes `actions.md` and `tickets.csv` with expected columns and action branch (`auto_log` vs `notify` vs `human_approval`).
   - Test `N8nClient` falls back to `LocalDispatcher` cleanly when `http://127.0.0.1:59999/webhook` is unreachable.
   - Test `n8n/workflow.json` is valid JSON containing Webhook node, Switch/If branching nodes for severity & confidence, and a Wait node for human approval.
-- [ ] **Step 2: Run tests to verify failure**
-- [ ] **Step 3: Implement `local_dispatcher.py`, `n8n_client.py`, `n8n/docker-compose.yml`, `n8n/workflow.json`, `scripts/send_sample_payload.py`**
-- [ ] **Step 4: Run tests to verify pass**
-- [ ] **Step 5: Commit Task 8**
+- [x] **Step 2: Run tests to verify failure**
+- [x] **Step 3: Implement `local_dispatcher.py`, `n8n_client.py`, `n8n/docker-compose.yml`, `n8n/workflow.json`, `scripts/send_sample_payload.py`**
+- [x] **Step 4: Run tests to verify pass**
+- [x] **Step 5: Commit Task 8**
 
 ---
 

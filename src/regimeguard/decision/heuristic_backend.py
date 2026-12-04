@@ -78,7 +78,7 @@ class HeuristicDecisionEngine(DecisionEngine):
                 backend="heuristic",
             )
 
-        severity = min(0.30, 0.08 * fault_strength)
+        severity = max(0.0, min(0.30, 0.08 * fault_strength))
         confidence = max(0.75, 0.96 - 0.08 * evidence.regime_match.distance)
         return DecisionResult(
             regime_status="known_state",

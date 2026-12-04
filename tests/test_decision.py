@@ -78,3 +78,27 @@ def test_jev_api_fallback_without_key_and_factory_error() -> None:
 
     with pytest.raises(ValueError, match="Unsupported decision backend"):
         create_decision_engine("nonexistent")
+
+
+def test_laya_runtime_exception_and_jev_invalid_response_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    from regimeguard.decision.laya_backend import LayaDecisionEngine
+
+    laya_eng = LayaDecisionEngine({"offline_mode": False})
+    laya_eng._load_attempted = True
+    laya_eng._agent = object()
+    monkeypatch.setattr("laya.decide", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    res_laya = laya_eng.evaluate_window(_make_evidence())
+    assert res_laya.backend == "laya_fallback_heuristic"
+
+    class _BadResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"regime_status": "bogus_status", "severity": 2.0, "needs_human_review": False}
+
+    monkeypatch.setattr("requests.post", lambda *a, **kw: _BadResp())
+    jev_eng = create_decision_engine("jev_api", {"api_key": "test-key"})
+    res_jev = jev_eng.evaluate_window(_make_evidence())
+    assert res_jev.backend == "jev_api_fallback_heuristic"
+

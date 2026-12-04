@@ -2,8 +2,14 @@
 
 Purpose:
     Fetch the official SKAB archive from github.com/waico/SKAB and extract
-    the `data/` folder (34 labeled CSVs across valve1, valve2, other, anomaly-free)
+    the `data/` folder (labeled CSVs across valve1, valve2, other, anomaly-free)
     into `data/skab/`.
+
+Inputs:
+    Output directory path (`--out`, default `data/skab`).
+
+Outputs:
+    Extracted SKAB CSV files in `--out` and exit code 0 on success.
 
 Usage:
     python scripts/download_skab.py [--out data/skab]

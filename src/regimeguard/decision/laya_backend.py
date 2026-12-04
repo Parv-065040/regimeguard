@@ -73,36 +73,42 @@ class LayaDecisionEngine(DecisionEngine):
             self._agent = None
         return self._agent
 
+    def _fallback_result(self, evidence: WindowEvidence) -> DecisionResult:
+        fb = self._fallback.evaluate_window(evidence)
+        return DecisionResult(
+            regime_status=fb.regime_status,
+            severity=fb.severity,
+            needs_human_review=fb.needs_human_review,
+            confidence=fb.confidence,
+            rationale=fb.rationale,
+            backend="laya_fallback_heuristic",
+        )
+
     def evaluate_window(self, evidence: WindowEvidence) -> DecisionResult:
         """Run `laya.decide` if available, else delegate to calibrated heuristic."""
         agent = self._ensure_agent()
         if agent is None:
-            fb = self._fallback.evaluate_window(evidence)
-            return DecisionResult(
-                regime_status=fb.regime_status,
-                severity=fb.severity,
-                needs_human_review=fb.needs_human_review,
-                confidence=fb.confidence,
-                rationale=fb.rationale,
-                backend="laya_fallback_heuristic",
+            return self._fallback_result(evidence)
+
+        try:
+            import laya
+
+            res = laya.decide(
+                agent,
+                _format_evidence_prompt(evidence),
+                schema=LayaWindowSchema,
+                return_details=True,
             )
-
-        import laya
-
-        res = laya.decide(
-            agent,
-            _format_evidence_prompt(evidence),
-            schema=LayaWindowSchema,
-            return_details=True,
-        )
-        vals = res.values
-        confs = [c for c in res.answer_confidence.values() if c is not None]
-        mean_conf = sum(confs) / len(confs) if confs else 0.7
-        return DecisionResult(
-            regime_status=vals["regime_status"],
-            severity=round(float(vals["severity_level"]) / 4.0, 4),
-            needs_human_review=bool(vals["needs_human_review"]),
-            confidence=round(float(mean_conf), 4),
-            rationale=_format_evidence_prompt(evidence),
-            backend="laya",
-        )
+            vals = res.values
+            confs = [c for c in res.answer_confidence.values() if c is not None]
+            mean_conf = sum(confs) / len(confs) if confs else 0.7
+            return DecisionResult(
+                regime_status=vals["regime_status"],
+                severity=round(max(0.0, min(1.0, float(vals["severity_level"]) / 4.0)), 4),
+                needs_human_review=bool(vals["needs_human_review"]),
+                confidence=round(max(0.0, min(1.0, float(mean_conf))), 4),
+                rationale=_format_evidence_prompt(evidence),
+                backend="laya",
+            )
+        except Exception:
+            return self._fallback_result(evidence)

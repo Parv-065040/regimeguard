@@ -3,8 +3,14 @@
 Purpose:
     Fetch normal baselines (0-3 hp, MATLAB files 97-100) and representative
     0.007 in fault files (inner race, ball, outer race) from the official CWRU
-    Bearing Data Center or public mirrors. If downloads are blocked/unavailable,
-    documents the manual folder layout cleanly.
+    Bearing Data Center or public mirrors.
+
+Inputs:
+    Output directory path (`--out`, default `data/cwru`) and optional
+    `--synthetic-if-blocked` flag to generate offline fixtures if downloads fail.
+
+Outputs:
+    `.mat` files saved inside `--out` and exit code 0 if complete.
 
 Usage:
     python scripts/download_cwru.py [--out data/cwru] [--synthetic-if-blocked]
@@ -15,7 +21,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
-import zipfile
 
 import requests
 
@@ -99,11 +104,23 @@ def download_cwru(out_dir: Path) -> tuple[int, int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Download CWRU bearing dataset")
     parser.add_argument("--out", type=Path, default=Path("data/cwru"))
+    parser.add_argument(
+        "--synthetic-if-blocked",
+        action="store_true",
+        help="Generate synthetic CWRU fixtures if download fails.",
+    )
     args = parser.parse_args()
 
     ok, total = download_cwru(args.out)
     if ok == total:
         print(f"CWRU ready in {args.out} ({ok}/{total} files).")
+        return 0
+
+    if args.synthetic_if_blocked:
+        from regimeguard.data.loaders import generate_synthetic_fixture_suite
+
+        generate_synthetic_fixture_suite(args.out.parent)
+        print(f"Generated synthetic fallback fixtures under {args.out}.")
         return 0
 
     print(
@@ -113,7 +130,7 @@ def main() -> int:
         "  normal_3hp.mat (100.mat), fault_ir007_0hp.mat (105.mat),\n"
         "  fault_b007_0hp.mat (118.mat), fault_or007_0hp.mat (130.mat).\n"
     )
-    return 1 if ok == 0 else 0
+    return 1
 
 
 if __name__ == "__main__":
