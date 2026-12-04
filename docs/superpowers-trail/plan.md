@@ -155,14 +155,14 @@
   - `DecisionEngine(ABC)` with `evaluate_window(evidence: WindowEvidence) -> DecisionResult`
   - `create_decision_engine(backend_name: str, config: dict[str, Any] | None = None) -> DecisionEngine`
 
-- [ ] **Step 1: Write failing tests in `tests/test_decision.py`**
+- [x] **Step 1: Write failing tests in `tests/test_decision.py`**
   - Test `heuristic` backend on: (a) matched known regime with low fault energy -> `known_state`, low severity; (b) unmatched regime with low fault energy -> `new_state`, `needs_human_review=True`; (c) high z-score or high bearing defect energy -> `anomaly`, high severity.
   - Test `jev_api` raises or falls back cleanly when `JEV_API_KEY` is unset; test `laya` backend initialization and evaluation (or clean fallback to `heuristic` if `laya` cannot run locally, as verified in Task 1).
   - Test factory `create_decision_engine`.
-- [ ] **Step 2: Run tests to verify failure**
-- [ ] **Step 3: Implement `base.py`, `heuristic_backend.py`, `laya_backend.py`, `jev_api_backend.py`**
-- [ ] **Step 4: Run tests to verify pass**
-- [ ] **Step 5: Commit Task 5**
+- [x] **Step 2: Run tests to verify failure**
+- [x] **Step 3: Implement `base.py`, `heuristic_backend.py`, `laya_backend.py`, `jev_api_backend.py`**
+- [x] **Step 4: Run tests to verify pass**
+- [x] **Step 5: Commit Task 5**
 
 ---
 
