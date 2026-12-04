@@ -104,18 +104,18 @@
   - `load_dataset_directory(dataset: str, root: Path) -> list[Recording]`
   - `generate_synthetic_fixture_suite(output_dir: Path) -> dict[str, list[Path]]` (for offline/test usage)
 
-- [ ] **Step 1: Write failing tests in `tests/test_loaders.py`**
+- [x] **Step 1: Write failing tests in `tests/test_loaders.py`**
   - Create temporary synthetic `.mat` file via `scipy.io.savemat` with `X097_DE_time`, `X097_FE_time`, `X097RPM` and test `load_cwru_mat` extracts shape `(N, 2)`, `sampling_rate_hz == 12000.0`, `rpm == 1797.0`.
   - Create temporary SKAB semicolon CSV (`datetime;Accelerometer1RMS;...;anomaly;changepoint`) and test `load_skab_csv` extracts 8 channels, `sampling_rate_hz == 1.0`, binary `labels`.
   - Test missing `FE_time`/`RPM` in `.mat` still loads `DE_time` gracefully.
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
   - Run: `.venv/Scripts/python.exe -m pytest tests/test_loaders.py -v`
   - Expected: FAIL (`ModuleNotFoundError`).
-- [ ] **Step 3: Implement `src/regimeguard/data/loaders.py`, `scripts/download_cwru.py`, `scripts/download_skab.py`, `docs/CITATIONS.md`**
-- [ ] **Step 4: Run tests to verify pass, and run download scripts to fetch SKAB & CWRU into `data/` (with documented fallback if blocked)**
+- [x] **Step 3: Implement `src/regimeguard/data/loaders.py`, `scripts/download_cwru.py`, `scripts/download_skab.py`, `docs/CITATIONS.md`**
+- [x] **Step 4: Run tests to verify pass, and run download scripts to fetch SKAB & CWRU into `data/` (with documented fallback if blocked)**
   - Run: `.venv/Scripts/python.exe -m pytest tests/test_loaders.py -v`
   - Expected: PASS.
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ---
 

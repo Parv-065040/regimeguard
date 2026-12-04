@@ -38,7 +38,7 @@ class WindowSlice:
     data: np.ndarray
 
 
-def _as_2d_float(signals: np.ndarray) -> np.ndarray:
+def ensure_2d_float(signals: np.ndarray) -> np.ndarray:
     """Normalize 1D/2D arrays into a 2D float64 matrix `(n_samples, n_channels)`."""
     arr = np.asarray(signals, dtype=np.float64)
     if arr.ndim == 1:
@@ -61,7 +61,7 @@ def make_windows(
     if stride <= 0:
         raise ValueError(f"step_size must be positive, got {stride}")
 
-    matrix = _as_2d_float(signals)
+    matrix = ensure_2d_float(signals)
     n_samples, n_channels = matrix.shape
     if n_samples < window_size:
         if not pad_short:

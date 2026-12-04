@@ -23,28 +23,22 @@ from __future__ import annotations
 
 import numpy as np
 
-
-def _ensure_2d(signals: np.ndarray) -> np.ndarray:
-    """Convert 1D or 2D array into 2D float64 `(n_samples, n_channels)`."""
-    arr = np.asarray(signals, dtype=np.float64)
-    if arr.ndim == 1:
-        return arr[:, np.newaxis]
-    if arr.ndim == 2:
-        return arr
-    raise ValueError(f"Expected 1D or 2D array, got shape {arr.shape}")
+from regimeguard.signal.windows import ensure_2d_float
 
 
 class ZScoreDetector:
     """Channel-wise z-score scorer with zero-variance guard."""
 
     def __init__(self, min_std: float = 1e-6) -> None:
+        if min_std <= 0:
+            raise ValueError(f"min_std must be positive, got {min_std}")
         self.min_std = float(min_std)
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
 
     def fit(self, reference_signals: np.ndarray) -> ZScoreDetector:
         """Compute baseline per-channel mean and guarded standard deviation."""
-        matrix = _ensure_2d(reference_signals)
+        matrix = ensure_2d_float(reference_signals)
         if matrix.shape[0] == 0:
             raise ValueError("Cannot fit ZScoreDetector on an empty reference signal")
 
@@ -59,7 +53,9 @@ class ZScoreDetector:
         if self.mean_ is None or self.std_ is None:
             raise RuntimeError("ZScoreDetector must be fitted before scoring")
 
-        matrix = _ensure_2d(window)
+        matrix = ensure_2d_float(window)
+        if matrix.shape[0] == 0:
+            raise ValueError("Cannot score an empty window")
         if matrix.shape[1] != self.mean_.shape[0]:
             raise ValueError(
                 f"Channel mismatch: expected {self.mean_.shape[0]}, got {matrix.shape[1]}"

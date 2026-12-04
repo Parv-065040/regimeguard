@@ -58,7 +58,17 @@ def _compute_spectrum(
 
 ---
 
-## Main Function: `compute_fft_features` (Lines 64–107)
+## Main Function: `compute_fft_features` (Lines 64–113)
+
+```python
+def compute_fft_features(
+    signal_1d: np.ndarray,
+    sampling_rate_hz: float,
+    top_k: int = 5,
+    bands: dict[str, tuple[float, float]] | None = None,
+) -> dict[str, Any]:
+```
+- **Plain English:** Public entry point taking a 1D signal window, sampling rate in Hz, `top_k` peak count, and optional frequency band boundaries.
 
 ```python
     samples = np.asarray(signal_1d, dtype=np.float64).reshape(-1)

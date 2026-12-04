@@ -110,3 +110,13 @@ def test_compute_envelope_features_detects_outer_race_modulation() -> None:
     assert faulty_env["defect_energies"]["outer_race"] > 5.0 * healthy_env["defect_energies"]["outer_race"]
     assert faulty_env["defect_energies"]["outer_race"] > faulty_env["defect_energies"]["inner_race"]
     assert faulty_env["defect_energy_ratio"] > healthy_env["defect_energy_ratio"]
+
+
+def test_compute_envelope_features_short_signal_and_bad_rate() -> None:
+    short_20 = np.sin(np.linspace(0.0, 4.0, 20))
+    res = compute_envelope_features(short_20, sampling_rate_hz=12000.0, rpm=1797.0)
+    assert res["total_envelope_energy"] >= 0.0
+
+    with pytest.raises(ValueError, match="sampling_rate_hz"):
+        compute_envelope_features(short_20, sampling_rate_hz=0.0)
+

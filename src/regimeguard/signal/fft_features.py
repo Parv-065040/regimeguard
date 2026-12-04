@@ -19,7 +19,7 @@ Usage:
     >>> from regimeguard.signal.fft_features import compute_fft_features
     >>> res = compute_fft_features(np.sin(2*np.pi*100*np.arange(1024)/1000), 1000.0)
     >>> round(res["dominant_freq"], 1)
-    100.6
+    99.6
 """
 
 from __future__ import annotations
