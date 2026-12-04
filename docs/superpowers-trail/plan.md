@@ -71,20 +71,20 @@
   - `CWRU_DEFECT_MULTIPLES: dict[str, float]` (`inner_race=5.4152`, `outer_race=3.5848`, `ball_spin=4.7135`, `cage=0.39828`)
   - `compute_envelope_features(signal_1d: np.ndarray, sampling_rate_hz: float, rpm: float | None = None, bandpass_hz: tuple[float, float] = (500.0, 5000.0), tolerance_hz: float = 5.0) -> dict[str, Any]`
 
-- [ ] **Step 1: Write failing tests in `tests/test_signal.py`**
+- [x] **Step 1: Write failing tests in `tests/test_signal.py`**
   - Test `make_windows` (exact counts, overlap, short signal `pad_short=True` vs `pad_short=False` raising `ValueError`).
   - Test `ZScoreDetector` (normal sine stays low z-score; 5x spike scores > 4.0; zero-variance flat channel does not produce NaN/inf).
   - Test `compute_fft_features` (recovered dominant peak at injected 120 Hz sine within 1 frequency bin; band energy concentrates in the bin containing 120 Hz; `rms` matches `sqrt(mean(x^2))`).
   - Test `compute_envelope_features` (amplitude-modulated 2500 Hz carrier modulated at CWRU outer-race frequency `3.5848 * (1797 / 60)` = `107.36 Hz` produces elevated `outer_race` defect energy compared to unmodulated carrier).
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
   - Run: `.venv/Scripts/python.exe -m pytest tests/test_signal.py -v`
   - Expected: FAIL (`ModuleNotFoundError` / `ImportError`).
-- [ ] **Step 3: Implement `windows.py`, `zscore.py`, `fft_features.py`, `envelope.py` following TDD & 40-line function limit**
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 3: Implement `windows.py`, `zscore.py`, `fft_features.py`, `envelope.py` following TDD & 40-line function limit**
+- [x] **Step 4: Run tests to verify they pass**
   - Run: `.venv/Scripts/python.exe -m pytest tests/test_signal.py -v`
   - Expected: All tests in `tests/test_signal.py` PASS.
-- [ ] **Step 5: Write `docs/FFT_LINE_BY_LINE.md` quoting every executable line of `fft_features.py` with plain-English explanation**
-- [ ] **Step 6: Commit Task 2**
+- [x] **Step 5: Write `docs/FFT_LINE_BY_LINE.md` quoting every executable line of `fft_features.py` with plain-English explanation**
+- [x] **Step 6: Commit Task 2**
 
 ---
 
