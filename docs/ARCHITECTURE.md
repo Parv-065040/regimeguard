@@ -1,0 +1,67 @@
+# RegimeGuard Architecture
+
+RegimeGuard is a four-layer, locally runnable predictive-maintenance pipeline designed to separate **faults** from **normal operating-regime transitions** (such as motor load changes) while remaining 100% functional offline.
+
+## System Overview
+
+```mermaid
+flowchart TD
+    Data["CWRU (.mat, 12 kHz) / SKAB (.csv, 1 Hz)"] --> Loaders["Data Loaders (Recording)"]
+    Loaders --> Profiler["Agent 1: Profiler"]
+    Profiler --> Strategist["Agent 2: Strategist (fft vs zscore)"]
+    Strategist -->|"High-rate periodic (>=500 Hz)"| FFTEnv["Signal Layer: Windows + Hann FFT + Hilbert Envelope"]
+    Strategist -->|"Low-rate multi-sensor (<500 Hz)"| ZScore["Signal Layer: Windows + Multi-Channel Z-Score"]
+    FFTEnv --> RegimeFP["Regime Layer: RegimeFingerprinter (Centroids)"]
+    ZScore --> RegimeFP
+    RegimeFP --> Evidence["WindowEvidence"]
+    Evidence --> Decision["Decision Layer: Laya / Jev API / Heuristic Fallback"]
+    Decision -->|"known_state | new_state | anomaly"| Router{"Flagged or New State?"}
+    Router -->|"No (normal)"| Reporter["Agent 5: Reporter"]
+    Router -->|"Yes (cached by signature)"| Diagnostician["Agent 3: Diagnostician"]
+    Diagnostician --> Planner["Agent 4: ActionPlanner"]
+    Planner --> ActionLayer["Action Layer: n8n Webhook -> LocalDispatcher Fallback"]
+    ActionLayer --> Artifacts["runs/<ts>/NN_<agent>.md, actions.md, tickets.csv"]
+    Reporter --> Artifacts
+```
+
+## The Four Pipeline Layers
+
+### 1. Signal Layer (`src/regimeguard/signal/`)
+- **Windowing (`windows.py`)**: Segments `(n_samples, n_channels)` arrays into fixed `WindowSlice` objects. Supports overlap (`step_size`) and `pad_short=True` so short recordings never produce empty arrays or `NaN` reductions.
+- **Z-Score (`zscore.py`)**: Fits per-channel mean and standard deviation on reference normal recordings, clamping near-zero standard deviations (`std < eps`) to prevent `NaN`/`inf` on stuck sensors.
+- **Hann FFT (`fft_features.py`)**: Computes DC-removed, Hann-windowed `rfft` magnitudes, top frequency peaks, band energies (`low`, `mid`, `high`), spectral centroid, and RMS. Every executable line is explained in [FFT_LINE_BY_LINE.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/FFT_LINE_BY_LINE.md).
+- **Hilbert Envelope (`envelope.py`)**: Bandpass-filters high-rate vibration signals (`500–5000 Hz` by default), extracts the analytic signal amplitude via `scipy.signal.hilbert`, and checks envelope spectrum energy around CWRU bearing defect multiples (`inner_race=5.4152`, `outer_race=3.5848`, `ball_spin=4.7135`, `cage=0.39828`) multiplied by shaft frequency (`RPM / 60`).
+
+### 2. Regime & Decision Layer (`src/regimeguard/regime/`, `src/regimeguard/decision/`)
+- **Regime Fingerprinting (`RegimeFingerprinter`)**: Extracts standardized spectral/amplitude feature vectors per window, fits per-regime centroids on baseline recordings, and classifies each test window as `is_known=True` or `is_known=False` against `distance_threshold`.
+- **Decision Engine (`DecisionEngine`)**: Consumes `WindowEvidence` and returns a `DecisionResult` (`regime_status` in `{"known_state", "new_state", "anomaly"}`, `severity`, `needs_human_review`, `confidence`, `rationale`, `backend`).
+  - `LayaBackend` (`laya==0.5.12`) and `JevApiBackend` (hosted API) are supported, and both fall back cleanly to `HeuristicDecisionEngine` when offline, unconfigured, or missing credentials.
+
+### 3. Agent & Audit Layer (`src/regimeguard/agents/`, `src/regimeguard/runlog.py`)
+- **Five crewAI Agents (`RegimeGuardCrew`)**:
+  1. `Profiler`: Summarizes sampling rate, channel count, and RMS statistics once per recording.
+  2. `Strategist`: Routes high-rate periodic signals (`>= 500 Hz`) to `"fft"` and low-rate multi-sensor signals (`< 500 Hz`) to `"zscore"`.
+  3. `Diagnostician`: Explains flagged windows (`anomaly` or `new_state`), cached by signature (`cache_diagnoses: true`) so repeated windows do not trigger extra LLM calls.
+  4. `ActionPlanner`: Maps severity, confidence, and `needs_human_review` to an action tier (`auto_log`, `notify`, or `human_approval`).
+  5. `Reporter`: Produces the run summary.
+- **Deterministic Offline Mode**: When `LLM_PROVIDER=none` (default in `config/default.yaml`), `crewAI` is not invoked (`llm_calls = 0`) and deterministic tool-backed fallbacks execute every step.
+- **Audit Trail (`RunLogger`)**: Writes `runs/YYYY-MM-DD_HH-MM-SS/NN_<agent>.md` for every step with input summary, reasoning, output JSON, ISO timestamp, and `llm` vs `fallback` mode.
+
+### 4. Action Layer (`src/regimeguard/actions/`, `n8n/`)
+- **`N8nClient`**: POSTs `ActionPayload` JSON to the configured `n8n` webhook (`http://localhost:5678/webhook/regimeguard-decision` by default, `n8n/workflow.json` includes Webhook, Switch/If severity & confidence routing, and Wait for human approval).
+- **`LocalDispatcher`**: Always available as an automatic fallback when `n8n` is unreachable, appending structured entries to `actions.md` and `tickets.csv` inside the run directory.
+
+## Verified Benchmark Summary (`results/metrics.csv`)
+
+Evaluated offline (`llm_calls = 0`) on the downloaded CWRU (7 `.mat` files) and SKAB (35 `.csv` files across `anomaly-free`, `valve1`, `valve2`, `other`) datasets:
+
+| Dataset | Method | Precision | Recall | F1 | False Alarm Rate | Load-Change False Alarms | Latency (ms/window) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| cwru | A_zscore_only | 0.6062 | 1.0000 | 0.7548 | 0.1622 | 115 | 0.064 |
+| cwru | B_fft_envelope_only | 1.0000 | 0.6667 | 0.8000 | 0.0000 | 0 | 1.303 |
+| cwru | C_strategist_routed | 1.0000 | 0.6667 | 0.8000 | 0.0000 | 0 | 2.231 |
+| cwru | D_strategist_regime_aware | 1.0000 | 0.6723 | 0.8041 | 0.0000 | 0 | 4.077 |
+| skab | A_zscore_only | 0.4276 | 0.9776 | 0.5949 | 0.9109 | 0 | 0.025 |
+| skab | B_fft_envelope_only | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0 | 0.190 |
+| skab | C_strategist_routed | 0.4276 | 0.9776 | 0.5949 | 0.9109 | 0 | 0.024 |
+| skab | D_strategist_regime_aware | 0.4276 | 0.9776 | 0.5949 | 0.9109 | 0 | 0.162 |
