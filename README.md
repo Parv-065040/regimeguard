@@ -35,25 +35,28 @@ On Linux/macOS/Git Bash, equivalent targets are defined in [Makefile](file:///C:
 
 ## Benchmark Results (`results/metrics.csv`)
 
-Evaluated on the downloaded CWRU (7 `.mat` files) and SKAB (35 `.csv` files) datasets with `LLM_PROVIDER=none` (`llm_calls = 0`):
+Evaluated on the downloaded CWRU (7 `.mat` files; fitted on `normal_0hp.mat`, scored on `normal_1hp..3hp` + `fault_*`) and SKAB (34 labeled `.csv` files; `ZScoreDetector` fitted per-file on the initial normal segment `min(300, first_anom_idx)` and scored strictly on remaining samples) with `LLM_PROVIDER=none` (`llm_calls = 0`):
 
-| Dataset | Method | Precision | Recall | F1 | False Alarm Rate | Load-Change False Alarms | Latency (ms/window) | LLM Calls |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| cwru | `A_zscore_only` | 0.6062 | 1.0000 | 0.7548 | 0.1622 | 115 | 0.064 | 0 |
-| cwru | `B_fft_envelope_only` | 1.0000 | 0.6667 | 0.8000 | 0.0000 | 0 | 1.303 | 0 |
-| cwru | `C_strategist_routed` | 1.0000 | 0.6667 | 0.8000 | 0.0000 | 0 | 2.231 | 0 |
-| cwru | `D_strategist_regime_aware` | 1.0000 | 0.6723 | 0.8041 | 0.0000 | 0 | 4.077 | 0 |
-| skab | `A_zscore_only` | 0.4276 | 0.9776 | 0.5949 | 0.9109 | 0 | 0.025 | 0 |
-| skab | `B_fft_envelope_only` | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0 | 0.190 | 0 |
-| skab | `C_strategist_routed` | 0.4276 | 0.9776 | 0.5949 | 0.9109 | 0 | 0.024 | 0 |
-| skab | `D_strategist_regime_aware` | 0.4276 | 0.9776 | 0.5949 | 0.9109 | 0 | 0.162 | 0 |
+| Dataset | Method | Precision | Recall | F1 | ROC-AUC | False Alarm Rate | Load-Change FA | Inner / Ball / Outer Recall | Latency (ms/win) |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| cwru | `0_always_alarm` | 0.1998 | 1.0000 | 0.3330 | 0.5000 | 1.0000 | 709 | 1.0000 / 1.0000 / 1.0000 | 0.000 |
+| cwru | `A_zscore_only` | 0.6062 | 1.0000 | 0.7548 | 1.0000 | 0.1622 | 115 | 1.0000 / 1.0000 / 1.0000 | 0.132 |
+| cwru | `B_fft_envelope_only` | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.810 |
+| cwru | `C_strategist_routed` | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.756 |
+| cwru | `D_strategist_regime_aware` | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.969 |
+| skab | `0_always_alarm` | 0.5665 | 1.0000 | 0.7232 | 0.5000 | 1.0000 | 0 | — | 0.000 |
+| skab | `A_zscore_only` | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.021 |
+| skab | `B_fft_envelope_only` | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.173 |
+| skab | `C_strategist_routed` | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.020 |
+| skab | `D_strategist_regime_aware` | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.137 |
 
 Generated plots: [f1_comparison.png](file:///C:/Users/Awantika%20Kholia/regimeguard/results/f1_comparison.png) and [load_change_false_alarms.png](file:///C:/Users/Awantika%20Kholia/regimeguard/results/load_change_false_alarms.png).
 
 ## Limitations
 
-- **SKAB false alarm rate (0.9109)**: When trained only on `anomaly-free.csv` without regime-labeled normal valve states, z-score thresholding flags normal process shifts on SKAB (`precision = 0.4276`, `recall = 0.9776`, `F1 = 0.5949`).
-- **CWRU recall (0.6723)**: `D_strategist_regime_aware` eliminates all **115** load-change false alarms (`precision = 1.0000`) at the cost of missing lower-energy fault windows compared to `A_zscore_only` (`recall = 1.0000`).
+- **CWRU ball-fault recall (`0.0169` for D, `0.0000` for B/C)**: While `D_strategist_regime_aware` eliminates all **115** load-change false alarms (`precision = 1.0000`, `inner_race_recall = 1.0000`, `outer_race_recall = 1.0000`), Hilbert envelope defect energy ratio (`500–5000 Hz` bandpass) misses nearly all `b007_0hp` ball-fault windows, pulling overall CWRU recall to **0.6723**.
+- **SKAB baseline requirement & remaining false alarms (`0.3413`)**: Fitting `ZScoreDetector` on `anomaly-free.csv` fails across SKAB test runs due to inter-run baseline drift (`FAR = 0.9109` at threshold `3.5`). Fitting on each file's initial normal segment (`min(300, first_anom_idx)`) with `skab_zscore_anomaly_threshold = 5.0` improves F1 to **0.8206** (`ROC-AUC = 0.8154` for A/C, `0.7887` for D), but still leaves a **0.3413** false alarm rate and requires an anomaly-free initial segment per run.
+- **Decision severity ranking (`ROC-AUC = 0.8362` on CWRU, `0.7887` on SKAB)**: `D_strategist_regime_aware` maps `new_state` load changes to `severity = 0.35` and `known_state` to `0.0–0.30`, which compresses continuous score separation compared to raw `z_max` (`1.0000` ROC-AUC on CWRU) or `defect_ratio` (`0.9634` ROC-AUC on CWRU).
 
 ## Documentation
 

@@ -11,17 +11,19 @@ Conversely, applying a single specialized algorithm everywhere fails across hete
 All figures below are taken directly from [metrics.csv](file:///C:/Users/Awantika%20Kholia/regimeguard/results/metrics.csv), produced by running `scripts/evaluate.py` on the downloaded CWRU (7 `.mat` files) and SKAB (35 `.csv` files) benchmarks in offline mode (`llm_calls = 0`):
 
 ### 1. Eliminating Load-Change False Alarms on Rotating Machinery (CWRU)
-- **Baseline (`A_zscore_only`)**: Triggers **115** false alarms during normal 1–3 hp load changes (`false_alarm_rate = 0.1622`), lowering precision to **0.6062** (`F1 = 0.7548`).
-- **RegimeGuard (`D_strategist_regime_aware`)**: Reduces load-change false alarms from **115 to 0** (`false_alarm_rate = 0.0000`, `precision = 1.0000`) and achieves the highest F1 score (**0.8041**, `recall = 0.6723`) at **4.077 ms/window**.
+- **Trivial baseline (`0_always_alarm`)**: Triggers **709** load-change false alarms (`F1 = 0.3330`, `ROC-AUC = 0.5000`, `false_alarm_rate = 1.0000`).
+- **Z-score baseline (`A_zscore_only`)**: Triggers **115** false alarms during normal 1–3 hp load changes (`false_alarm_rate = 0.1622`), lowering precision to **0.6062** (`F1 = 0.7548`, `ROC-AUC = 1.0000`).
+- **RegimeGuard (`D_strategist_regime_aware`)**: Reduces load-change false alarms from **115 to 0** (`false_alarm_rate = 0.0000`, `precision = 1.0000`) and achieves the highest F1 score (**0.8041**, `recall = 0.6723`, `ROC-AUC = 0.8362`) at **1.969 ms/window**.
 
 ### 2. Automatic Method Routing Across Heterogeneous Assets (SKAB)
-- **Single-method bearing detector (`B_fft_envelope_only`)**: Fails completely on 1 Hz multi-sensor SKAB data (`precision = 0.0000`, `recall = 0.0000`, `F1 = 0.0000`) because 500–5000 Hz envelope bandpass filtering does not apply to 1 Hz process sensors.
-- **RegimeGuard (`C_strategist_routed` / `D_strategist_regime_aware`)**: The `Strategist` agent inspects the signal profile once per recording and routes SKAB to multi-channel z-score analysis, recovering **0.9776** recall and **0.5949** F1 at **0.024–0.162 ms/window**.
+- **Single-method bearing detector (`B_fft_envelope_only`)**: Fails completely on 1 Hz multi-sensor SKAB data (`precision = 0.0000`, `recall = 0.0000`, `F1 = 0.0000`, `ROC-AUC = 0.5000`) because 500–5000 Hz envelope bandpass filtering does not apply to 1 Hz process sensors.
+- **Trivial baseline (`0_always_alarm`)**: Achieves `F1 = 0.7232` (`precision = 0.5665`, `ROC-AUC = 0.5000`, `false_alarm_rate = 1.0000`) purely due to SKAB's class balance.
+- **RegimeGuard (`C_strategist_routed` / `D_strategist_regime_aware`)**: The `Strategist` agent inspects the signal profile once per recording and routes SKAB to multi-channel z-score analysis (fitted per file on the initial normal segment with `skab_zscore_anomaly_threshold = 5.0`), achieving **0.8206** F1 (`precision = 0.7706`, `recall = 0.8776`, `false_alarm_rate = 0.3413`, `ROC-AUC = 0.8154` for C / `0.7887` for D) at **0.020–0.137 ms/window**.
 
 ### 3. Zero-Cost Offline Operation & Auditable Human-in-the-Loop Escalation
 - **Zero LLM dependency in production**: Every agent and decision step runs deterministically offline (`llm_calls = 0`), while supporting optional `ollama` or `gemini` enrichment and `laya` / `n8n` integration when available.
 - **Auditability**: Every run writes per-step markdown reasoning logs (`runs/<ts>/NN_<agent>.md`), `actions.md`, and `tickets.csv`, with `needs_human_review` gating uncertain `new_state` transitions rather than issuing blind fault alarms.
 
-## Known Operational Limits (Measured)
-- On SKAB (`1 Hz` multi-sensor water-loop data), `A_zscore_only`, `C_strategist_routed`, and `D_strategist_regime_aware` all exhibit a high `false_alarm_rate` (**0.9109**, `precision = 0.4276`) when trained solely on `anomaly-free.csv` without labeled normal operating regimes. Calibrating regime baselines per valve/operating mode is required to reduce false alarms on non-stationary process loops.
-- On CWRU, `D_strategist_regime_aware` achieves **0.6723** recall (missing some lower-energy fault windows in favor of **1.0000** precision).
+## Limitations (Measured)
+- **CWRU ball-fault recall (`0.0169` for D, `0.0000` for B/C)**: `D_strategist_regime_aware` achieves `1.0000` recall on `inner_race` and `outer_race` faults, but Hilbert envelope defect energy misses `b007_0hp` ball faults.
+- **SKAB per-file baseline & remaining false alarms (`0.3413`)**: Fitting on `anomaly-free.csv` does not generalize across SKAB runs due to inter-run baseline drift; per-file initial normal fitting improves F1 to **0.8206** but still produces a **0.3413** false alarm rate.
