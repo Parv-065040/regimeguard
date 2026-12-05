@@ -1,0 +1,9 @@
+dataset,method,precision,recall,f1,false_alarm_rate,load_change_false_alarms,latency_ms_per_window,llm_calls
+cwru,A_zscore_only,0.6062,1.0,0.7548,0.1622,115,0.064,0
+cwru,B_fft_envelope_only,1.0,0.6667,0.8,0.0,0,1.303,0
+cwru,C_strategist_routed,1.0,0.6667,0.8,0.0,0,2.231,0
+cwru,D_strategist_regime_aware,1.0,0.6723,0.8041,0.0,0,4.077,0
+skab,A_zscore_only,0.4276,0.9776,0.5949,0.9109,0,0.025,0
+skab,B_fft_envelope_only,0.0,0.0,0.0,0.0,0,0.19,0
+skab,C_strategist_routed,0.4276,0.9776,0.5949,0.9109,0,0.024,0
+skab,D_strategist_regime_aware,0.4276,0.9776,0.5949,0.9109,0,0.162,0
