@@ -29,3 +29,14 @@ This file records every design choice made when `docs/BUILD_PROMPT.md` left an i
   - `laya==0.5.12` exposes `laya.load(...)` and `laya.decide(agent, state, schema=PydanticModel, return_details=True)` returning `laya.structured.DecisionResult` (`.values`, `.confidence`, `.probabilities`, `.answer_confidence`). Because `laya.load()` pulls HuggingFace Hub weights on first use, `LayaBackend` checks/loads lazily (and respects offline/unavailabilities by falling back cleanly to `HeuristicBackend`).
   - `crewai==1.15.49` exposes `crewai.LLM`, `crewai.Agent`, `crewai.Task`, `crewai.Crew`, and `crewai.tools.tool`. At import time, `crewai` reads `LOCALAPPDATA/crewai/credentials/secret.key` for tracing; therefore `agents/llm.py` imports `crewai` lazily only when `LLM_PROVIDER` is `ollama` or `gemini`, and ensures a writable `LOCALAPPDATA`/telemetry-disabled environment if the user's `LOCALAPPDATA` is read-only.
 
+## D07 — Evaluation Split & Leakage Audit
+- **CWRU (`_prepare_cwru_split` in `scripts/evaluate.py`)**:
+  - **Fitted**: `ZScoreDetector` (all samples) and `RegimeFingerprinter` (non-overlapping 2048-sample windows, `step_size=2048`) are fitted exclusively on `normal_0hp.mat`.
+  - **Scored**: `normal_1hp.mat`, `normal_2hp.mat`, `normal_3hp.mat`, `fault_b007_0hp.mat`, `fault_ir007_0hp.mat`, and `fault_or007_0hp.mat` (2048-sample windows, `step_size=2048`), filtered by `r.recording_id not in train_ids`.
+  - **Audit result**: Zero overlap between fitted and scored windows.
+- **SKAB (`_prepare_skab_split` in `scripts/evaluate.py`)**:
+  - **Fitted**: `ZScoreDetector` (all samples) and `RegimeFingerprinter` (60-sample windows, `step_size=30`) are fitted exclusively on `anomaly-free/anomaly-free.csv`.
+  - **Scored**: The 34 labeled recordings in `other/`, `valve1/`, and `valve2/` (60-sample windows, `step_size=30`), filtered by `r.recording_id not in train_ids and r.labels is not None`.
+  - **Audit result**: Zero overlap between fitted and scored windows. Any per-file baseline experiment must exclude the fitted prefix samples from the scored windows of that file to preserve zero leakage.
+
+
