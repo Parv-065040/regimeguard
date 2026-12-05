@@ -252,13 +252,13 @@
   - `run_pipeline(recording: Recording, reference_recordings: list[Recording], config: dict[str, Any], llm_provider: str | None = None, decision_backend: str | None = None) -> PipelineResult`
   - CLI entrypoint `python -m regimeguard.cli` (`--dataset`, `--input`, `--reference`, `--offline`, `--config`, `--output-json`)
 
-- [ ] **Step 1: Write failing tests in `tests/test_pipeline.py`**
+- [x] **Step 1: Write failing tests in `tests/test_pipeline.py`**
   - Run `run_pipeline` offline on a synthetic CWRU-like normal + fault recording and a synthetic SKAB-like multi-sensor recording.
   - Assert strategy chosen is `"fft"` for CWRU and `"zscore"` for SKAB, `runs/<ts>/` contains markdown logs (`01_profiler.md`, `02_strategist.md`, etc.), `actions.md` and `tickets.csv` are created, and `llm_call_count == 0`.
-- [ ] **Step 2: Run tests to verify failure**
-- [ ] **Step 3: Implement `pipeline.py` and `cli.py`**
-- [ ] **Step 4: Run tests to verify pass, and test `make demo-offline` + `make demo` (real LLM check)**
-- [ ] **Step 5: Commit Task 9**
+- [x] **Step 2: Run tests to verify failure**
+- [x] **Step 3: Implement `pipeline.py` and `cli.py`**
+- [x] **Step 4: Run tests to verify pass, and test `make demo-offline` + `make demo` (real LLM check)**
+- [x] **Step 5: Commit Task 9**
 
 ---
 
