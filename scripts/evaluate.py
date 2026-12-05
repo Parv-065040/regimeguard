@@ -34,6 +34,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
@@ -55,6 +56,7 @@ from regimeguard.signal.windows import WindowSlice, make_windows
 from regimeguard.signal.zscore import ZScoreDetector
 
 METHODS = (
+    "0_always_alarm",
     "A_zscore_only",
     "B_fft_envelope_only",
     "C_strategist_routed",
@@ -153,6 +155,18 @@ def _fit_regime_fp(
     ).fit(labeled, sampling_rate_hz=train_recs[0].sampling_rate_hz)
 
 
+def _cwru_fault_type(recording_id: str) -> str | None:
+    """Map a CWRU recording ID to `inner_race`, `ball`, `outer_race`, or `None`."""
+    rid = recording_id.lower()
+    if "ir007" in rid or "inner" in rid:
+        return "inner_race"
+    if "b007" in rid or "ball" in rid:
+        return "ball"
+    if "or007" in rid or "outer" in rid:
+        return "outer_race"
+    return None
+
+
 def _predict_window(
     method: str,
     routed_method: str,
@@ -162,8 +176,11 @@ def _predict_window(
     fp: RegimeFingerprinter | None,
     engine: HeuristicDecisionEngine,
     config: dict[str, Any],
-) -> int:
-    """Return binary anomaly prediction (1=anomaly, 0=normal/new_state) for one window."""
+) -> tuple[int, float]:
+    """Return `(binary_prediction, continuous_score)` for one window."""
+    if method == "0_always_alarm":
+        return 1, 1.0
+
     sig_cfg = config.get("signal", {})
     dec_cfg = config.get("decision", {})
     z_thresh = float(dec_cfg.get("zscore_anomaly_threshold", 3.5))
@@ -187,9 +204,9 @@ def _predict_window(
         defect_ratio = float(env["defect_energy_ratio"])
 
     if method in ("A_zscore_only", "C_strategist_routed") and active_mode == "zscore":
-        return 1 if z_max >= z_thresh else 0
+        return (1 if z_max >= z_thresh else 0), z_max
     if method in ("B_fft_envelope_only", "C_strategist_routed") and active_mode == "fft":
-        return 1 if defect_ratio >= defect_thresh else 0
+        return (1 if defect_ratio >= defect_thresh else 0), defect_ratio
 
     assert fp is not None
     regime_match: RegimeMatch = fp.match(win.data[:, 0], sampling_rate_hz=rec.sampling_rate_hz)
@@ -204,7 +221,8 @@ def _predict_window(
         method_used=active_mode,
         signal_stats={},
     )
-    return 1 if engine.evaluate_window(evidence).regime_status == "anomaly" else 0
+    decision = engine.evaluate_window(evidence)
+    return (1 if decision.regime_status == "anomaly" else 0), float(decision.severity)
 
 
 def _evaluate_dataset(
@@ -255,25 +273,48 @@ def _evaluate_dataset(
     for method in METHODS:
         y_true: list[int] = []
         y_pred: list[int] = []
+        y_score: list[float] = []
+        fault_tp = {"inner_race": 0, "ball": 0, "outer_race": 0}
+        fault_total = {"inner_race": 0, "ball": 0, "outer_race": 0}
         load_change_fa = 0
         t0 = time.perf_counter()
         for rec, z_det, slices, labels in prepared:
+            ftype = _cwru_fault_type(rec.recording_id) if dataset_name == "cwru" else None
             for win, lbl in zip(slices, labels):
-                pred = _predict_window(method, routed_method, win, rec, z_det, fp, engine, eval_config)
+                pred, score = _predict_window(method, routed_method, win, rec, z_det, fp, engine, eval_config)
                 y_true.append(lbl)
                 y_pred.append(pred)
+                y_score.append(score)
+                if ftype is not None and lbl == 1:
+                    fault_total[ftype] += 1
+                    if pred == 1:
+                        fault_tp[ftype] += 1
                 if rec.recording_id in load_change_ids and pred == 1:
                     load_change_fa += 1
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         precision, recall, f1, far = _compute_metrics(y_true, y_pred)
+        auc = round(float(roc_auc_score(y_true, y_score)), 4) if len(set(y_true)) > 1 else None
         rows.append({
             "dataset": dataset_name,
             "method": method,
             "precision": precision,
             "recall": recall,
             "f1": f1,
+            "roc_auc": auc,
             "false_alarm_rate": far,
             "load_change_false_alarms": load_change_fa,
+            "cwru_inner_race_recall": (
+                round(fault_tp["inner_race"] / fault_total["inner_race"], 4)
+                if fault_total["inner_race"] > 0 else None
+            ),
+            "cwru_ball_recall": (
+                round(fault_tp["ball"] / fault_total["ball"], 4)
+                if fault_total["ball"] > 0 else None
+            ),
+            "cwru_outer_race_recall": (
+                round(fault_tp["outer_race"] / fault_total["outer_race"], 4)
+                if fault_total["outer_race"] > 0 else None
+            ),
             "latency_ms_per_window": round(elapsed_ms / max(len(y_true), 1), 3),
             "llm_calls": llm_calls if method.startswith(("C_", "D_")) else 0,
         })

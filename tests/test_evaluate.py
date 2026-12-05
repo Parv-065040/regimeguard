@@ -34,19 +34,23 @@ def test_run_evaluation_produces_metrics_csv_and_plots(tmp_path: Path) -> None:
         "precision",
         "recall",
         "f1",
+        "roc_auc",
         "false_alarm_rate",
         "load_change_false_alarms",
+        "cwru_inner_race_recall",
+        "cwru_ball_recall",
+        "cwru_outer_race_recall",
         "latency_ms_per_window",
         "llm_calls",
     }
     assert required_cols.issubset(set(df.columns))
     assert set(df["dataset"]) == {"cwru", "skab"}
-    for prefix in ("A_", "B_", "C_", "D_"):
+    for prefix in ("0_", "A_", "B_", "C_", "D_"):
         assert any(m.startswith(prefix) for m in df["method"]), f"Missing method {prefix}"
 
     metrics_csv = results_dir / "metrics.csv"
     assert metrics_csv.exists()
     loaded = pd.read_csv(metrics_csv)
-    assert len(loaded) == 8
+    assert len(loaded) == 10
     assert (results_dir / "f1_comparison.png").exists()
     assert (results_dir / "load_change_false_alarms.png").exists()
