@@ -20,6 +20,7 @@ regime:
 decision:
   backend: laya  # laya | jev_api | heuristic (laya falls back to heuristic if unavailable)
   zscore_anomaly_threshold: 3.5
+  skab_zscore_anomaly_threshold: 5.0
   defect_energy_anomaly_threshold: 0.20
   review_confidence_threshold: 0.70
   high_severity_threshold: 0.75

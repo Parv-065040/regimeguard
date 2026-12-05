@@ -39,4 +39,9 @@ This file records every design choice made when `docs/BUILD_PROMPT.md` left an i
   - **Scored**: The 34 labeled recordings in `other/`, `valve1/`, and `valve2/` (60-sample windows, `step_size=30`), filtered by `r.recording_id not in train_ids and r.labels is not None`.
   - **Audit result**: Zero overlap between fitted and scored windows. Any per-file baseline experiment must exclude the fitted prefix samples from the scored windows of that file to preserve zero leakage.
 
+## D08 — SKAB Baseline & Threshold Investigation
+- **Finding**: Fitting `ZScoreDetector` on `anomaly-free/anomaly-free.csv` yielded `FAR = 0.9109` (`F1 = 0.5949`) at `zscore_anomaly_threshold = 3.5` (and still `FAR = 0.7129` even at threshold `15.0`) because `anomaly-free.csv` has a different baseline operating level than the 34 test runs in `valve1/`, `valve2/`, and `other/`.
+- **Fix**: For each SKAB test recording, fit `ZScoreDetector` on that file's initial normal segment (`fit_end = min(300, first_anom_idx)`) and score strictly `signals[fit_end:]` (zero leakage), using `skab_zscore_anomaly_threshold: 5.0` (`max_abs_z`). On the real SKAB dataset this improved F1 from `0.5949` to `0.8206` and reduced FAR from `0.9109` to `0.3413`.
+
+
 

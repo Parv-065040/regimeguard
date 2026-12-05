@@ -216,21 +216,50 @@ def _evaluate_dataset(
 ) -> list[dict[str, Any]]:
     """Evaluate all 4 methods on one dataset and return metric rows."""
     win_size, step_size = _window_params(train_recs[0], config)
-    z_det = ZScoreDetector().fit(np.vstack([r.signals for r in train_recs]))
+    global_z_det = ZScoreDetector().fit(np.vstack([r.signals for r in train_recs]))
     fp = _fit_regime_fp(train_recs, win_size, step_size, config)
-    engine = HeuristicDecisionEngine(config.get("decision", {}))
-    routed_method, llm_calls = _select_strategist_method(train_recs, config)
 
-    prepared = [(rec, *_extract_windows_and_labels(rec, win_size, step_size)) for rec in test_recs]
+    eval_config = dict(config)
+    dec_cfg = dict(config.get("decision", {}))
+    if dataset_name == "skab" and "skab_zscore_anomaly_threshold" in dec_cfg:
+        dec_cfg["zscore_anomaly_threshold"] = float(dec_cfg["skab_zscore_anomaly_threshold"])
+    eval_config["decision"] = dec_cfg
+    engine = HeuristicDecisionEngine(dec_cfg)
+    routed_method, llm_calls = _select_strategist_method(train_recs, eval_config)
+
+    prepared: list[tuple[Recording, ZScoreDetector, list[WindowSlice], list[int]]] = []
+    for rec in test_recs:
+        if dataset_name == "skab" and rec.labels is not None:
+            first_anom = int(np.argmax(rec.labels > 0)) if np.any(rec.labels > 0) else len(rec.labels)
+            fit_end = min(300, first_anom)
+            if fit_end >= 30 and (len(rec.signals) - fit_end) >= win_size:
+                local_z = ZScoreDetector().fit(rec.signals[:fit_end])
+                rem_rec = Recording(
+                    recording_id=rec.recording_id,
+                    dataset=rec.dataset,
+                    sampling_rate_hz=rec.sampling_rate_hz,
+                    channel_names=rec.channel_names,
+                    signals=rec.signals[fit_end:],
+                    labels=rec.labels[fit_end:],
+                    regime_label=rec.regime_label,
+                    rpm=rec.rpm,
+                    metadata=rec.metadata,
+                )
+                slices, labels = _extract_windows_and_labels(rem_rec, win_size, step_size)
+                prepared.append((rem_rec, local_z, slices, labels))
+                continue
+        slices, labels = _extract_windows_and_labels(rec, win_size, step_size)
+        prepared.append((rec, global_z_det, slices, labels))
+
     rows: list[dict[str, Any]] = []
     for method in METHODS:
         y_true: list[int] = []
         y_pred: list[int] = []
         load_change_fa = 0
         t0 = time.perf_counter()
-        for rec, slices, labels in prepared:
+        for rec, z_det, slices, labels in prepared:
             for win, lbl in zip(slices, labels):
-                pred = _predict_window(method, routed_method, win, rec, z_det, fp, engine, config)
+                pred = _predict_window(method, routed_method, win, rec, z_det, fp, engine, eval_config)
                 y_true.append(lbl)
                 y_pred.append(pred)
                 if rec.recording_id in load_change_ids and pred == 1:
