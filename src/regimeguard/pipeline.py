@@ -282,6 +282,7 @@ def run_pipeline(
     llm_provider: str | None = None,
     decision_backend: str | None = None,
     offline: bool = False,
+    max_windows: int | None = None,
 ) -> PipelineResult:
     """Execute the full four-layer RegimeGuard pipeline on one `Recording`."""
     t0 = time.perf_counter()
@@ -301,10 +302,14 @@ def run_pipeline(
     win_size, step_size = _window_params(recording, config)
     global_z, per_regime_z, fp = _fit_baselines(reference_recordings, recording, win_size, step_size, config)
     windows = make_windows(recording.signals, window_size=win_size, step_size=step_size, pad_short=True)
+    if max_windows is not None and max_windows > 0:
+        windows = windows[:max_windows]
     fit_baselines_ms = (time.perf_counter() - t_stage) * 1000.0
 
     dec_cfg = dict(config.get("decision", {}))
     dec_cfg["offline_mode"] = offline
+    if recording.dataset == "skab" and "skab_zscore_anomaly_threshold" in dec_cfg:
+        dec_cfg["zscore_anomaly_threshold"] = float(dec_cfg["skab_zscore_anomaly_threshold"])
     backend_name = decision_backend or str(dec_cfg.get("backend", "heuristic"))
     engine = create_decision_engine(backend_name, dec_cfg)
 

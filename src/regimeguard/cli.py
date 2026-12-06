@@ -22,6 +22,7 @@ from pathlib import Path
 import sys
 
 from dotenv import load_dotenv
+import numpy as np
 
 from regimeguard.data.loaders import (
     Recording,
@@ -38,6 +39,40 @@ def _load_recording_by_dataset(dataset: str, path: Path, regime: str | None = No
     if dataset == "skab":
         return load_skab_csv(path, regime_label=regime)
     raise ValueError(f"Unsupported dataset: {dataset}")
+
+
+def _split_skab_initial_baseline(target: Recording, win_size: int) -> tuple[Recording, list[Recording]]:
+    """Use the same per-file initial normal segment baseline as `scripts/evaluate.py`."""
+    if target.labels is not None:
+        first_anom = int(np.argmax(target.labels > 0)) if np.any(target.labels > 0) else len(target.labels)
+        fit_end = min(300, first_anom)
+    else:
+        fit_end = min(300, len(target.signals) // 3)
+    if fit_end >= 30 and (len(target.signals) - fit_end) >= win_size:
+        ref_rec = Recording(
+            recording_id=f"{target.recording_id}_baseline",
+            dataset=target.dataset,
+            sampling_rate_hz=target.sampling_rate_hz,
+            channel_names=target.channel_names,
+            signals=target.signals[:fit_end],
+            labels=np.zeros(fit_end, dtype=int),
+            regime_label="normal_initial",
+            rpm=target.rpm,
+            metadata=target.metadata,
+        )
+        rem_rec = Recording(
+            recording_id=target.recording_id,
+            dataset=target.dataset,
+            sampling_rate_hz=target.sampling_rate_hz,
+            channel_names=target.channel_names,
+            signals=target.signals[fit_end:],
+            labels=target.labels[fit_end:] if target.labels is not None else None,
+            regime_label=target.regime_label,
+            rpm=target.rpm,
+            metadata=target.metadata,
+        )
+        return rem_rec, [ref_rec]
+    return target, []
 
 
 def _resolve_demo_inputs(data_dir: Path) -> tuple[Recording, list[Recording]]:
@@ -68,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--runs-dir", type=Path, default=None)
     parser.add_argument("--llm-provider", choices=["ollama", "gemini", "none"], default=None)
     parser.add_argument("--backend", choices=["laya", "jev_api", "heuristic"], default=None)
+    parser.add_argument("--max-windows", type=int, default=None, help="Limit number of evaluated windows")
     parser.add_argument("--output-json", type=Path, default=None)
     return parser
 
@@ -84,6 +120,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.input is not None:
         target = _load_recording_by_dataset(args.dataset, args.input)
         refs = [_load_recording_by_dataset(args.dataset, p, regime=p.stem) for p in args.reference]
+        if args.dataset == "skab" and not refs:
+            win_size = int(config.get("signal", {}).get("skab_window_size", 60))
+            target, refs = _split_skab_initial_baseline(target, win_size)
     else:
         print("Provide --demo or --input <path>.", file=sys.stderr)
         return 2
@@ -95,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         llm_provider="none" if args.offline else args.llm_provider,
         decision_backend="heuristic" if args.offline else args.backend,
         offline=args.offline,
+        max_windows=args.max_windows,
     )
     rendered = json.dumps(result.summary, indent=2)
     print(rendered)

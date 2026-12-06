@@ -10,6 +10,7 @@ import sys
 
 import numpy as np
 
+from regimeguard.cli import main as cli_main
 from regimeguard.data.loaders import Recording
 from regimeguard.pipeline import PipelineResult, load_config, run_pipeline
 
@@ -154,3 +155,60 @@ def test_pipeline_groups_consecutive_anomalies_into_incidents(tmp_path: Path) ->
     with details_path.open("r", encoding="utf-8", newline="") as fh:
         detail_rows = list(csv.DictReader(fh))
     assert len(detail_rows) == len(res.window_results)
+
+
+def test_cli_skab_uses_initial_segment_baseline_and_threshold(tmp_path: Path) -> None:
+    rng = np.random.default_rng(42)
+    base = rng.normal(10.0, 0.05, size=(390, 4))
+    anom = rng.normal(10.0, 0.05, size=(90, 4))
+    anom[:, :2] += 2.0
+    data = np.vstack([base, anom])
+    labels = np.zeros(480, dtype=int)
+    labels[390:] = 1
+
+    csv_path = tmp_path / "skab_sample.csv"
+    with csv_path.open("w", encoding="utf-8", newline="") as fh:
+        fh.write("datetime;s0;s1;s2;s3;anomaly;changepoint\n")
+        for i in range(480):
+            vals = ";".join(f"{data[i, c]:.5f}" for c in range(4))
+            fh.write(f"2020-01-01 00:00:{i:02d};{vals};{labels[i]};0\n")
+
+    out_json = tmp_path / "skab_summary.json"
+    rc = cli_main(
+        [
+            "--dataset",
+            "skab",
+            "--input",
+            str(csv_path),
+            "--offline",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--output-json",
+            str(out_json),
+        ]
+    )
+    assert rc == 0
+    summary = json.loads(out_json.read_text(encoding="utf-8"))
+    # 480 - 300 baseline samples = 180 remaining samples -> 5 windows (60 win, 30 step)
+    assert summary["total_windows"] == 5
+    assert summary["counts"]["known_state"] >= 1
+    assert summary["counts"]["anomaly"] >= 1
+
+
+def test_cli_max_windows_limits_evaluated_windows(tmp_path: Path) -> None:
+    out_json = tmp_path / "max_win_summary.json"
+    rc = cli_main(
+        [
+            "--demo",
+            "--offline",
+            "--max-windows",
+            "3",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--output-json",
+            str(out_json),
+        ]
+    )
+    assert rc == 0
+    summary = json.loads(out_json.read_text(encoding="utf-8"))
+    assert summary["total_windows"] == 3
