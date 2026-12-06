@@ -59,15 +59,15 @@ Evaluated offline (`llm_calls = 0`) on the downloaded CWRU (7 `.mat` files, zero
 | Dataset | Method | Precision | Recall | F1 | ROC-AUC | False Alarm Rate | Load-Change FA | Inner / Ball / Outer Recall | Latency (ms/win) |
 |---|---|---:|---:|---:|---:|---:|---:|---|---:|
 | cwru | 0_always_alarm | 0.1998 | 1.0000 | 0.3330 | 0.5000 | 1.0000 | 709 | 1.0000 / 1.0000 / 1.0000 | 0.000 |
-| cwru | A_zscore_only | 0.6062 | 1.0000 | 0.7548 | 1.0000 | 0.1622 | 115 | 1.0000 / 1.0000 / 1.0000 | 0.132 |
-| cwru | B_fft_envelope_only | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.810 |
-| cwru | C_strategist_routed | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.756 |
-| cwru | D_strategist_regime_aware | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.969 |
+| cwru | A_zscore_only | 0.6062 | 1.0000 | 0.7548 | 1.0000 | 0.1622 | 115 | 1.0000 / 1.0000 / 1.0000 | 0.072 |
+| cwru | B_fft_envelope_only | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.257 |
+| cwru | C_strategist_routed | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.253 |
+| cwru | D_strategist_regime_aware | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.342 |
 | skab | 0_always_alarm | 0.5665 | 1.0000 | 0.7232 | 0.5000 | 1.0000 | 0 | — | 0.000 |
-| skab | A_zscore_only | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.021 |
-| skab | B_fft_envelope_only | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.173 |
-| skab | C_strategist_routed | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.020 |
-| skab | D_strategist_regime_aware | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.137 |
+| skab | A_zscore_only | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.015 |
+| skab | B_fft_envelope_only | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.127 |
+| skab | C_strategist_routed | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.013 |
+| skab | D_strategist_regime_aware | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.093 |
 
 ## Known Limitations
 - **CWRU ball-fault sensitivity**: Hilbert envelope defect ratio misses `b007_0hp` ball faults (`cwru_ball_recall = 0.0169` for D, `0.0000` for B/C) while achieving `1.0000` on `inner_race` and `outer_race`.

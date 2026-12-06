@@ -13,12 +13,12 @@ All figures below are taken directly from [metrics.csv](file:///C:/Users/Awantik
 ### 1. Eliminating Load-Change False Alarms on Rotating Machinery (CWRU)
 - **Trivial baseline (`0_always_alarm`)**: Triggers **709** load-change false alarms (`F1 = 0.3330`, `ROC-AUC = 0.5000`, `false_alarm_rate = 1.0000`).
 - **Z-score baseline (`A_zscore_only`)**: Triggers **115** false alarms during normal 1–3 hp load changes (`false_alarm_rate = 0.1622`), lowering precision to **0.6062** (`F1 = 0.7548`, `ROC-AUC = 1.0000`).
-- **RegimeGuard (`D_strategist_regime_aware`)**: Reduces load-change false alarms from **115 to 0** (`false_alarm_rate = 0.0000`, `precision = 1.0000`) and achieves the highest F1 score (**0.8041**, `recall = 0.6723`, `ROC-AUC = 0.8362`) at **1.969 ms/window**.
+- **RegimeGuard (`D_strategist_regime_aware`)**: Reduces load-change false alarms from **115 to 0** (`false_alarm_rate = 0.0000`, `precision = 1.0000`) and achieves the highest F1 score (**0.8041**, `recall = 0.6723`, `ROC-AUC = 0.8362`) at **1.342 ms/window**.
 
 ### 2. Automatic Method Routing Across Heterogeneous Assets (SKAB)
 - **Single-method bearing detector (`B_fft_envelope_only`)**: Fails completely on 1 Hz multi-sensor SKAB data (`precision = 0.0000`, `recall = 0.0000`, `F1 = 0.0000`, `ROC-AUC = 0.5000`) because 500–5000 Hz envelope bandpass filtering does not apply to 1 Hz process sensors.
 - **Trivial baseline (`0_always_alarm`)**: Achieves `F1 = 0.7232` (`precision = 0.5665`, `ROC-AUC = 0.5000`, `false_alarm_rate = 1.0000`) purely due to SKAB's class balance.
-- **RegimeGuard (`C_strategist_routed` / `D_strategist_regime_aware`)**: The `Strategist` agent inspects the signal profile once per recording and routes SKAB to multi-channel z-score analysis (fitted per file on the initial normal segment with `skab_zscore_anomaly_threshold = 5.0`), achieving **0.8206** F1 (`precision = 0.7706`, `recall = 0.8776`, `false_alarm_rate = 0.3413`, `ROC-AUC = 0.8154` for C / `0.7887` for D) at **0.020–0.137 ms/window**.
+- **RegimeGuard (`C_strategist_routed` / `D_strategist_regime_aware`)**: The `Strategist` agent inspects the signal profile once per recording and routes SKAB to multi-channel z-score analysis (fitted per file on the initial normal segment with `skab_zscore_anomaly_threshold = 5.0`), achieving **0.8206** F1 (`precision = 0.7706`, `recall = 0.8776`, `false_alarm_rate = 0.3413`, `ROC-AUC = 0.8154` for C / `0.7887` for D) at **0.013–0.093 ms/window**.
 
 ### 3. Zero-Cost Offline Operation & Auditable Human-in-the-Loop Escalation
 - **Zero LLM dependency in production**: Every agent and decision step runs deterministically offline (`llm_calls = 0`), while supporting optional `ollama` or `gemini` enrichment and `laya` / `n8n` integration when available.
