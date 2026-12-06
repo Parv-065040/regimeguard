@@ -191,12 +191,16 @@ def run_pipeline(
     agent_cfg["sampling_rate_high_threshold_hz"] = config.get("signal", {}).get("sampling_rate_high_threshold_hz", 500.0)
     crew = RegimeGuardCrew(llm_provider="none" if offline else llm_provider, run_logger=run_logger, config=agent_cfg)
 
+    t_stage = time.perf_counter()
     profile = crew.profile_recording(recording)
     method = crew.select_strategy(profile)["method"]
+    profile_and_strategy_ms = (time.perf_counter() - t_stage) * 1000.0
 
+    t_stage = time.perf_counter()
     win_size, step_size = _window_params(recording, config)
     global_z, per_regime_z, fp = _fit_baselines(reference_recordings, recording, win_size, step_size, config)
     windows = make_windows(recording.signals, window_size=win_size, step_size=step_size, pad_short=True)
+    fit_baselines_ms = (time.perf_counter() - t_stage) * 1000.0
 
     dec_cfg = dict(config.get("decision", {}))
     dec_cfg["offline_mode"] = offline
@@ -208,25 +212,56 @@ def run_pipeline(
         webhook_url=None if offline else act_cfg.get("n8n_webhook_url"),
         fallback=LocalDispatcher(run_logger.run_dir),
         timeout_seconds=float(act_cfg.get("timeout_seconds", 3.0)),
+        enabled=not offline,
+        probe_timeout_seconds=float(act_cfg.get("probe_timeout_seconds", 0.25)),
+    )
+    t_stage = time.perf_counter()
+    n8n_reachable = dispatcher.check_reachability()
+    n8n_probe_ms = (time.perf_counter() - t_stage) * 1000.0
+    n8n_status_label = "reachable" if n8n_reachable else ("skipped (offline)" if offline else "unreachable (skipped)")
+    (run_logger.run_dir / "n8n_status.md").write_text(
+        "# n8n Reachability Status\n\n"
+        f"- **Status:** {n8n_status_label}\n"
+        f"- **Webhook URL:** `{dispatcher.webhook_url}`\n"
+        f"- **Probe Time (ms):** {n8n_probe_ms:.2f}\n"
+        f"- **Detail:** {dispatcher.last_probe_error or 'Connected successfully'}\n",
+        encoding="utf-8",
     )
 
     records: list[WindowDecisionRecord] = []
     dispatched_any = False
+    evidence_ms = 0.0
+    decision_ms = 0.0
+    diagnosis_and_plan_ms = 0.0
+    dispatch_ms = 0.0
     for win in windows:
+        t_stage = time.perf_counter()
         ev = _build_window_evidence(win, recording, method, global_z, per_regime_z, fp, config)
+        evidence_ms += (time.perf_counter() - t_stage) * 1000.0
+
+        t_stage = time.perf_counter()
         dec = engine.evaluate_window(ev)
+        decision_ms += (time.perf_counter() - t_stage) * 1000.0
+
         diag: dict[str, Any] | None = None
         act: dict[str, Any] | None = None
         if dec.regime_status != "known_state" or dec.needs_human_review:
+            t_stage = time.perf_counter()
             diag = crew.diagnose_flagged_window(ev, dec)
             act = crew.plan_action(dec, diag)
+            diagnosis_and_plan_ms += (time.perf_counter() - t_stage) * 1000.0
+
+            t_stage = time.perf_counter()
             _dispatch_action(dispatcher, recording, ev, dec, diag, act)
+            dispatch_ms += (time.perf_counter() - t_stage) * 1000.0
             dispatched_any = True
         records.append(WindowDecisionRecord(win.index, win.start_sample, win.end_sample, ev, dec, diag, act))
 
     if not dispatched_any and records:
         first = records[0]
+        t_stage = time.perf_counter()
         _dispatch_action(dispatcher, recording, first.evidence, first.decision, {"summary": "All windows nominal."}, {"action": "auto_log"})
+        dispatch_ms += (time.perf_counter() - t_stage) * 1000.0
 
     counts = {s: sum(1 for r in records if r.decision.regime_status == s) for s in ("known_state", "new_state", "anomaly")}
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -239,7 +274,17 @@ def run_pipeline(
         "llm_call_count": crew.llm_call_count,
         "total_windows": len(records),
         "counts": counts,
+        "n8n_reachable": n8n_reachable,
         "latency_ms_total": round(elapsed_ms, 2),
+        "stage_timings_ms": {
+            "profile_and_strategy": round(profile_and_strategy_ms, 2),
+            "fit_baselines": round(fit_baselines_ms, 2),
+            "n8n_probe": round(n8n_probe_ms, 2),
+            "evidence": round(evidence_ms, 2),
+            "decision": round(decision_ms, 2),
+            "diagnosis_and_plan": round(diagnosis_and_plan_ms, 2),
+            "dispatch": round(dispatch_ms, 2),
+        },
         "run_dir": str(run_logger.run_dir),
     }
     crew.summarize_run(summary)

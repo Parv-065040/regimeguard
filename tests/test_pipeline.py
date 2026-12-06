@@ -82,3 +82,32 @@ def test_cli_demo_offline_runs_cleanly(tmp_path: Path) -> None:
     summary = json.loads(out_json.read_text(encoding="utf-8"))
     assert summary["llm_call_count"] == 0
     assert summary["method_selected"] in {"fft", "zscore"}
+
+
+def test_run_pipeline_logs_n8n_status_and_stage_timings(tmp_path: Path) -> None:
+    cfg = load_config(Path("config/default.yaml"))
+    cfg["paths"]["runs_dir"] = str(tmp_path / "runs")
+    cfg.setdefault("actions", {})["n8n_webhook_url"] = "http://127.0.0.1:59999/webhook/regimeguard"
+    cfg["actions"]["probe_timeout_seconds"] = 0.1
+
+    cwru_ref, cwru_tgt = _cwru_pair()
+    res = run_pipeline(cwru_tgt, [cwru_ref], cfg, llm_provider="none", decision_backend="heuristic")
+
+    n8n_log = res.run_dir / "n8n_status.md"
+    assert n8n_log.exists()
+    text = n8n_log.read_text(encoding="utf-8").lower()
+    assert "unreachable" in text or "skipped" in text
+
+    timings = res.summary.get("stage_timings_ms")
+    assert isinstance(timings, dict)
+    for key in (
+        "profile_and_strategy",
+        "fit_baselines",
+        "n8n_probe",
+        "evidence",
+        "decision",
+        "diagnosis_and_plan",
+        "dispatch",
+    ):
+        assert key in timings
+        assert timings[key] >= 0.0

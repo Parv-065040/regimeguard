@@ -51,6 +51,42 @@ def test_n8n_client_falls_back_when_unreachable(tmp_path: Path) -> None:
     assert (tmp_path / "tickets.csv").exists()
 
 
+def test_n8n_client_caches_reachability_and_skips_subsequent_posts(tmp_path: Path, monkeypatch) -> None:
+    local = LocalDispatcher(run_dir=tmp_path)
+    client = N8nClient(
+        webhook_url="http://127.0.0.1:59999/webhook/regimeguard",
+        fallback=local,
+        timeout_seconds=3.0,
+        probe_timeout_seconds=0.1,
+    )
+
+    def _fail_post(*args, **kwargs):
+        raise AssertionError("requests.post should not be called when n8n is unreachable")
+
+    monkeypatch.setattr("requests.post", _fail_post)
+    assert client.check_reachability() is False
+    res1 = client.dispatch(_sample_payload())
+    res2 = client.dispatch(_sample_payload())
+
+    assert res1["dispatched_via"] == "local_fallback"
+    assert res1["n8n_skipped"] is True
+    assert res2["dispatched_via"] == "local_fallback"
+    assert res2["n8n_skipped"] is True
+
+
+def test_n8n_client_disabled_skips_probe_and_post(tmp_path: Path) -> None:
+    local = LocalDispatcher(run_dir=tmp_path)
+    client = N8nClient(
+        webhook_url="http://127.0.0.1:59999/webhook/regimeguard",
+        fallback=local,
+        enabled=False,
+    )
+    assert client.check_reachability() is False
+    res = client.dispatch(_sample_payload())
+    assert res["dispatched_via"] == "local_fallback"
+    assert res["n8n_skipped"] is True
+
+
 def test_n8n_workflow_json_structure() -> None:
     wf_path = Path("n8n/workflow.json")
     data = json.loads(wf_path.read_text(encoding="utf-8"))

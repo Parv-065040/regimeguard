@@ -34,6 +34,7 @@ agents:
 actions:
   n8n_webhook_url: http://localhost:5678/webhook/regimeguard-decision
   timeout_seconds: 3.0
+  probe_timeout_seconds: 0.25
 
 paths:
   data_dir: data
