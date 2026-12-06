@@ -98,6 +98,22 @@ def _prepare_cwru_split(cwru_dir: Path) -> tuple[list[Recording], list[Recording
     return train, test, load_change_ids
 
 
+def _prepare_cwru_regime_split(cwru_dir: Path) -> tuple[list[Recording], list[Recording], set[str]]:
+    """Fit on normal 0 hp, 1 hp, and 2 hp; score unseen normal 3 hp plus fault files."""
+    recs = load_dataset_directory("cwru", cwru_dir)
+    train = [
+        r
+        for r in recs
+        if any(tag in r.recording_id.lower() for tag in ("normal_0hp", "normal_1hp", "normal_2hp"))
+    ]
+    if not train:
+        train = [r for r in recs if r.labels is not None and int(r.labels[0]) == 0][:-1]
+    train_ids = {r.recording_id for r in train}
+    test = [r for r in recs if r.recording_id not in train_ids]
+    load_change_ids = {r.recording_id for r in test if r.labels is not None and int(r.labels[0]) == 0}
+    return train, test, load_change_ids
+
+
 def _prepare_skab_split(skab_dir: Path) -> tuple[list[Recording], list[Recording], set[str]]:
     """Fit on `anomaly-free` recording; test on all labeled SKAB recordings."""
     recs = load_dataset_directory("skab", skab_dir)
@@ -167,6 +183,44 @@ def _cwru_fault_type(recording_id: str) -> str | None:
     return None
 
 
+def _evaluate_d_decision(
+    routed_method: str,
+    win: WindowSlice,
+    rec: Recording,
+    z_det: ZScoreDetector,
+    fp: RegimeFingerprinter,
+    engine: HeuristicDecisionEngine,
+    config: dict[str, Any],
+) -> tuple[str, float]:
+    """Return `(regime_status, severity)` for one window under `D_strategist_regime_aware`."""
+    sig_cfg = config.get("signal", {})
+    z_res = z_det.score_window(win.data)
+    z_max = float(z_res["max_abs_z"])
+    z_mean = float(z_res["mean_abs_z"])
+
+    defect_ratio = 0.0
+    if routed_method == "fft":
+        bp = tuple(sig_cfg.get("envelope_bandpass_hz", [500.0, 5000.0]))
+        tol = float(sig_cfg.get("envelope_tolerance_hz", 5.0))
+        env = compute_envelope_features(win.data[:, 0], rec.sampling_rate_hz, rec.rpm, bp, tol)
+        defect_ratio = float(env["defect_energy_ratio"])
+
+    regime_match: RegimeMatch = fp.match(win.data[:, 0], sampling_rate_hz=rec.sampling_rate_hz)
+    evidence = WindowEvidence(
+        window_index=win.index,
+        start_sample=win.start_sample,
+        end_sample=win.end_sample,
+        zscore_max=z_max,
+        zscore_mean=z_mean,
+        defect_energy_ratio=defect_ratio,
+        regime_match=regime_match,
+        method_used=routed_method,
+        signal_stats={},
+    )
+    decision = engine.evaluate_window(evidence)
+    return decision.regime_status, float(decision.severity)
+
+
 def _predict_window(
     method: str,
     routed_method: str,
@@ -192,9 +246,13 @@ def _predict_window(
         else routed_method
     )
 
+    if method == "D_strategist_regime_aware":
+        assert fp is not None
+        status, severity = _evaluate_d_decision(active_mode, win, rec, z_det, fp, engine, config)
+        return (1 if status == "anomaly" else 0), severity
+
     z_res = z_det.score_window(win.data)
     z_max = float(z_res["max_abs_z"])
-    z_mean = float(z_res["mean_abs_z"])
 
     defect_ratio = 0.0
     if active_mode == "fft":
@@ -205,24 +263,7 @@ def _predict_window(
 
     if method in ("A_zscore_only", "C_strategist_routed") and active_mode == "zscore":
         return (1 if z_max >= z_thresh else 0), z_max
-    if method in ("B_fft_envelope_only", "C_strategist_routed") and active_mode == "fft":
-        return (1 if defect_ratio >= defect_thresh else 0), defect_ratio
-
-    assert fp is not None
-    regime_match: RegimeMatch = fp.match(win.data[:, 0], sampling_rate_hz=rec.sampling_rate_hz)
-    evidence = WindowEvidence(
-        window_index=win.index,
-        start_sample=win.start_sample,
-        end_sample=win.end_sample,
-        zscore_max=z_max,
-        zscore_mean=z_mean,
-        defect_energy_ratio=defect_ratio,
-        regime_match=regime_match,
-        method_used=active_mode,
-        signal_stats={},
-    )
-    decision = engine.evaluate_window(evidence)
-    return (1 if decision.regime_status == "anomaly" else 0), float(decision.severity)
+    return (1 if defect_ratio >= defect_thresh else 0), defect_ratio
 
 
 def _evaluate_dataset(
@@ -279,7 +320,7 @@ def _evaluate_dataset(
         load_change_fa = 0
         t0 = time.perf_counter()
         for rec, z_det, slices, labels in prepared:
-            ftype = _cwru_fault_type(rec.recording_id) if dataset_name == "cwru" else None
+            ftype = _cwru_fault_type(rec.recording_id) if dataset_name.startswith("cwru") else None
             for win, lbl in zip(slices, labels):
                 pred, score = _predict_window(method, routed_method, win, rec, z_det, fp, engine, eval_config)
                 y_true.append(lbl)
@@ -346,6 +387,29 @@ def _save_plots(df: pd.DataFrame, results_dir: Path) -> None:
     plt.close(fig2)
 
 
+def summarize_cwru_3hp_regime_status(cwru_dir: Path, config: dict[str, Any]) -> dict[str, int]:
+    """Count `known_state`, `new_state`, and `anomaly` windows on normal 3 hp when fitted on 0-2 hp."""
+    train, test, _ = _prepare_cwru_regime_split(cwru_dir)
+    win_size, step_size = _window_params(train[0], config)
+    z_det = ZScoreDetector().fit(np.vstack([r.signals for r in train]))
+    fp = _fit_regime_fp(train, win_size, step_size, config)
+    routed_method, _ = _select_strategist_method(train, config)
+    engine = HeuristicDecisionEngine(config.get("decision", {}))
+
+    target_recs = [r for r in test if "normal_3hp" in r.recording_id.lower()]
+    if not target_recs:
+        target_recs = [r for r in test if r.labels is not None and int(r.labels[0]) == 0]
+
+    counts = {"known_state": 0, "new_state": 0, "anomaly": 0, "total_windows": 0}
+    for rec in target_recs:
+        slices, _ = _extract_windows_and_labels(rec, win_size, step_size)
+        for win in slices:
+            status, _ = _evaluate_d_decision(routed_method, win, rec, z_det, fp, engine, config)
+            counts[status] += 1
+            counts["total_windows"] += 1
+    return counts
+
+
 def run_evaluation(data_dir: Path, results_dir: Path, config: dict[str, Any]) -> pd.DataFrame:
     """Run full benchmark across CWRU and SKAB and save CSV + plots."""
     cwru_dir = data_dir / "cwru"
@@ -356,9 +420,11 @@ def run_evaluation(data_dir: Path, results_dir: Path, config: dict[str, Any]) ->
         generate_synthetic_fixture_suite(data_dir)
 
     cwru_train, cwru_test, cwru_lc = _prepare_cwru_split(cwru_dir)
+    cwru_reg_train, cwru_reg_test, cwru_reg_lc = _prepare_cwru_regime_split(cwru_dir)
     skab_train, skab_test, skab_lc = _prepare_skab_split(skab_dir)
 
     rows = _evaluate_dataset("cwru", cwru_train, cwru_test, cwru_lc, config)
+    rows.extend(_evaluate_dataset("cwru_regime_0_2hp", cwru_reg_train, cwru_reg_test, cwru_reg_lc, config))
     rows.extend(_evaluate_dataset("skab", skab_train, skab_test, skab_lc, config))
     df = pd.DataFrame(rows)
 
@@ -378,6 +444,8 @@ def main() -> int:
     config = load_config(args.config)
     df = run_evaluation(args.data_dir, args.results_dir, config)
     print(df.to_string(index=False))
+    status_3hp = summarize_cwru_3hp_regime_status(args.data_dir / "cwru", config)
+    print(f"\nCWRU 3hp regime status (fitted 0-2hp): {status_3hp}")
     return 0
 
 
