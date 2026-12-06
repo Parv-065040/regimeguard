@@ -80,3 +80,23 @@ Generated plots: [f1_comparison.png](file:///C:/Users/Awantika%20Kholia/regimegu
 - [docs/FFT_LINE_BY_LINE.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/FFT_LINE_BY_LINE.md) — Plain-English explanation of `fft_features.py`
 - [docs/CITATIONS.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/CITATIONS.md) — Dataset citations (CWRU, SKAB)
 - [docs/DECISIONS.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/DECISIONS.md) — Architectural & engineering decisions
+
+## Streamlit Dashboard (Tier 1)
+
+### Run Locally
+```powershell
+python -m venv .venv-dash
+.\.venv-dash\Scripts\pip install -r dashboard/requirements.txt
+.\.venv-dash\Scripts\streamlit run dashboard/app.py
+```
+
+### Deploy on Streamlit Community Cloud
+- **Repository:** your GitHub fork/repo
+- **Branch:** `main` (or `dashboard` during development)
+- **Main file path:** `dashboard/app.py`
+- **Dependencies:** `dashboard/requirements.txt` (lightweight CPU-only stack; no `torch`, `crewai`, or `laya`)
+
+### Pages (Tier 1)
+1. **Overview** — Plain-English pitch, KPI cards computed dynamically from `results/metrics.csv`, and 4-layer pipeline diagram.
+2. **Live Analysis** — Replay of bundled CWRU & SKAB samples with Strategist routing, waveform, amplitude spectrum, Hilbert envelope spectrum, spectrogram, anomaly timeline, and window scan cursor.
+3. **Benchmark** — Generic `results/metrics.csv` visualizations (grouped bars, radar profile, load-change false alarms, ROC-AUC, per-fault recall, sortable table, and documented limitations).
