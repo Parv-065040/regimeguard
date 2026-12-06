@@ -42,6 +42,13 @@ This file records every design choice made when `docs/BUILD_PROMPT.md` left an i
 ## D08 — SKAB Baseline & Threshold Investigation
 - **Finding**: Fitting `ZScoreDetector` on `anomaly-free/anomaly-free.csv` yielded `FAR = 0.9109` (`F1 = 0.5949`) at `zscore_anomaly_threshold = 3.5` (and still `FAR = 0.7129` even at threshold `15.0`) because `anomaly-free.csv` has a different baseline operating level than the 34 test runs in `valve1/`, `valve2/`, and `other/`.
 - **Fix**: For each SKAB test recording, fit `ZScoreDetector` on that file's initial normal segment (`fit_end = min(300, first_anom_idx)`) and score strictly `signals[fit_end:]` (zero leakage), using `skab_zscore_anomaly_threshold: 5.0` (`max_abs_z`). On the real SKAB dataset this improved F1 from `0.5949` to `0.8206` and reduced FAR from `0.9109` to `0.3413`.
+- **Tuned-on-all vs. Held-out (`skab` vs. `skab_heldout` in `results/metrics.csv`)**:
+  - `skab`: **Tuned-on-all** metrics across all 34 labeled SKAB test files using `skab_zscore_anomaly_threshold = 5.0` from `config/default.yaml` (`F1 = 0.8206`, `FAR = 0.3413`, `Precision = 0.7706`, `Recall = 0.8776`). Because `5.0` was selected after inspecting all 34 files, this row is an optimistic in-sample reference.
+  - `skab_heldout`: **Held-out** metrics where the 34 labeled SKAB test files are sorted by `recording_id`, the threshold is chosen by grid search maximizing F1 on the 17 **even-position** files (`[0::2]`, which selected `4.0`), and metrics are reported strictly on the 17 **odd-position** held-out files (`[1::2]`). On the held-out half, `A_zscore_only`, `C_strategist_routed`, and `D_strategist_regime_aware` achieve `F1 = 0.7928`, `Precision = 0.6770`, `Recall = 0.9563`, `FAR = 0.6117` (`ROC-AUC = 0.8632` for A/C, `0.7664` for D).
+
+## D09 — CWRU 0–2 hp Regime Test (`cwru_regime_0_2hp`)
+- **Setup**: Fit `ZScoreDetector` and `RegimeFingerprinter` on normal `0 hp`, `1 hp`, and `2 hp` CWRU recordings (`normal_0hp`, `normal_1hp`, `normal_2hp`), then score the unseen normal `3 hp` recording (`normal_3hp`, 237 windows) and the 3 fault recordings (`fault_b007_0hp`, `fault_ir007_0hp`, `fault_or007_0hp`).
+- **Result**: Under `D_strategist_regime_aware`, all **237/237** windows of the unseen `normal_3hp` recording are classified as `new_state` (`0` `known_state`, `0` `anomaly`), yielding `0` load-change false alarms (`FAR = 0.0000`, `Precision = 1.0000`, `Recall = 0.6836`, `F1 = 0.8121`), whereas `A_zscore_only` raises `193` load-change false alarms (`FAR = 0.8143`, `F1 = 0.6472`).
 
 
 

@@ -125,6 +125,68 @@ def _prepare_skab_split(skab_dir: Path) -> tuple[list[Recording], list[Recording
     return train, test, set()
 
 
+def _split_skab_even_odd(skab_test: list[Recording]) -> tuple[list[Recording], list[Recording]]:
+    """Sort SKAB test recordings by name and split into even-index (tune) and odd-index (held-out)."""
+    ordered = sorted(skab_test, key=lambda r: r.recording_id)
+    return ordered[0::2], ordered[1::2]
+
+
+def _prepare_skab_recording(
+    rec: Recording, global_z_det: ZScoreDetector, win_size: int, step_size: int
+) -> tuple[Recording, ZScoreDetector, list[WindowSlice], list[int]]:
+    """Fit per-file SKAB baseline on initial normal prefix and return remaining windows."""
+    if rec.labels is not None:
+        first_anom = int(np.argmax(rec.labels > 0)) if np.any(rec.labels > 0) else len(rec.labels)
+        fit_end = min(300, first_anom)
+        if fit_end >= 30 and (len(rec.signals) - fit_end) >= win_size:
+            local_z = ZScoreDetector().fit(rec.signals[:fit_end])
+            rem_rec = Recording(
+                recording_id=rec.recording_id,
+                dataset=rec.dataset,
+                sampling_rate_hz=rec.sampling_rate_hz,
+                channel_names=rec.channel_names,
+                signals=rec.signals[fit_end:],
+                labels=rec.labels[fit_end:],
+                regime_label=rec.regime_label,
+                rpm=rec.rpm,
+                metadata=rec.metadata,
+            )
+            slices, labels = _extract_windows_and_labels(rem_rec, win_size, step_size)
+            return rem_rec, local_z, slices, labels
+    slices, labels = _extract_windows_and_labels(rec, win_size, step_size)
+    return rec, global_z_det, slices, labels
+
+
+def _select_skab_zscore_threshold(
+    tune_recs: list[Recording],
+    config: dict[str, Any],
+    candidates: tuple[float, ...] | list[float] | None = None,
+) -> float:
+    """Select SKAB z-score threshold maximizing F1 on the tuning split only."""
+    grid = tuple(candidates) if candidates is not None else (
+        2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 8.0, 9.0, 10.0
+    )
+    win_size, step_size = _window_params(tune_recs[0], config)
+    global_z_det = ZScoreDetector().fit(np.vstack([r.signals for r in tune_recs]))
+    y_true: list[int] = []
+    z_max_scores: list[float] = []
+    for rec in tune_recs:
+        _, z_det, slices, labels = _prepare_skab_recording(rec, global_z_det, win_size, step_size)
+        for win, lbl in zip(slices, labels):
+            y_true.append(lbl)
+            z_max_scores.append(float(z_det.score_window(win.data)["max_abs_z"]))
+
+    best_thresh = float(grid[0])
+    best_f1 = -1.0
+    for thresh in grid:
+        y_pred = [1 if z >= thresh else 0 for z in z_max_scores]
+        _, _, f1, _ = _compute_metrics(y_true, y_pred)
+        if f1 > best_f1:
+            best_f1 = f1
+            best_thresh = float(thresh)
+    return best_thresh
+
+
 def _extract_windows_and_labels(
     rec: Recording, win_size: int, step_size: int
 ) -> tuple[list[WindowSlice], list[int]]:
@@ -288,27 +350,11 @@ def _evaluate_dataset(
 
     prepared: list[tuple[Recording, ZScoreDetector, list[WindowSlice], list[int]]] = []
     for rec in test_recs:
-        if dataset_name == "skab" and rec.labels is not None:
-            first_anom = int(np.argmax(rec.labels > 0)) if np.any(rec.labels > 0) else len(rec.labels)
-            fit_end = min(300, first_anom)
-            if fit_end >= 30 and (len(rec.signals) - fit_end) >= win_size:
-                local_z = ZScoreDetector().fit(rec.signals[:fit_end])
-                rem_rec = Recording(
-                    recording_id=rec.recording_id,
-                    dataset=rec.dataset,
-                    sampling_rate_hz=rec.sampling_rate_hz,
-                    channel_names=rec.channel_names,
-                    signals=rec.signals[fit_end:],
-                    labels=rec.labels[fit_end:],
-                    regime_label=rec.regime_label,
-                    rpm=rec.rpm,
-                    metadata=rec.metadata,
-                )
-                slices, labels = _extract_windows_and_labels(rem_rec, win_size, step_size)
-                prepared.append((rem_rec, local_z, slices, labels))
-                continue
-        slices, labels = _extract_windows_and_labels(rec, win_size, step_size)
-        prepared.append((rec, global_z_det, slices, labels))
+        if dataset_name.startswith("skab"):
+            prepared.append(_prepare_skab_recording(rec, global_z_det, win_size, step_size))
+        else:
+            slices, labels = _extract_windows_and_labels(rec, win_size, step_size)
+            prepared.append((rec, global_z_det, slices, labels))
 
     rows: list[dict[str, Any]] = []
     for method in METHODS:
@@ -426,6 +472,14 @@ def run_evaluation(data_dir: Path, results_dir: Path, config: dict[str, Any]) ->
     rows = _evaluate_dataset("cwru", cwru_train, cwru_test, cwru_lc, config)
     rows.extend(_evaluate_dataset("cwru_regime_0_2hp", cwru_reg_train, cwru_reg_test, cwru_reg_lc, config))
     rows.extend(_evaluate_dataset("skab", skab_train, skab_test, skab_lc, config))
+
+    tune_skab, heldout_skab = _split_skab_even_odd(skab_test)
+    heldout_thresh = _select_skab_zscore_threshold(tune_skab, config)
+    heldout_cfg = {
+        **config,
+        "decision": {**config.get("decision", {}), "skab_zscore_anomaly_threshold": heldout_thresh},
+    }
+    rows.extend(_evaluate_dataset("skab_heldout", skab_train, heldout_skab or tune_skab, skab_lc, heldout_cfg))
     df = pd.DataFrame(rows)
 
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -446,6 +500,10 @@ def main() -> int:
     print(df.to_string(index=False))
     status_3hp = summarize_cwru_3hp_regime_status(args.data_dir / "cwru", config)
     print(f"\nCWRU 3hp regime status (fitted 0-2hp): {status_3hp}")
+    _, skab_test, _ = _prepare_skab_split(args.data_dir / "skab")
+    tune_skab, heldout_skab = _split_skab_even_odd(skab_test)
+    heldout_thresh = _select_skab_zscore_threshold(tune_skab, config)
+    print(f"SKAB held-out threshold (tuned on {len(tune_skab)} even files, evaluated on {len(heldout_skab)} odd files): {heldout_thresh}")
     return 0
 
 
