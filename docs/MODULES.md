@@ -59,8 +59,8 @@ Every Python module in `src/regimeguard/` and `scripts/` is listed below with it
 | Module | Purpose | Inputs | Outputs |
 |---|---|---|---|
 | [__init__.py](file:///C:/Users/Awantika%20Kholia/regimeguard/src/regimeguard/actions/__init__.py) | Actions subpackage exports | — | `LocalDispatcher`, `N8nClient` |
-| [local_dispatcher.py](file:///C:/Users/Awantika%20Kholia/regimeguard/src/regimeguard/actions/local_dispatcher.py) | Local markdown & CSV action logger (`LocalDispatcher`) | `ActionPayload` dict | Appended `actions.md` and `tickets.csv` |
-| [n8n_client.py](file:///C:/Users/Awantika%20Kholia/regimeguard/src/regimeguard/actions/n8n_client.py) | Webhook client (`N8nClient`) with automatic `LocalDispatcher` fallback | `webhook_url`, `ActionPayload` dict | Delivery status dict |
+| [local_dispatcher.py](file:///C:/Users/Awantika%20Kholia/regimeguard/src/regimeguard/actions/local_dispatcher.py) | Local markdown & CSV incident action logger (`LocalDispatcher`) | Incident `ActionPayload` dict | Appended `actions.md` and `tickets.csv` (one per incident) |
+| [n8n_client.py](file:///C:/Users/Awantika%20Kholia/regimeguard/src/regimeguard/actions/n8n_client.py) | Webhook client (`N8nClient`) with one-time reachability probe and `LocalDispatcher` fallback | `webhook_url`, `ActionPayload` dict | Delivery status dict |
 
 ## Scripts (`scripts/`)
 

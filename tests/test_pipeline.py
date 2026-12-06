@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -111,3 +112,45 @@ def test_run_pipeline_logs_n8n_status_and_stage_timings(tmp_path: Path) -> None:
     ):
         assert key in timings
         assert timings[key] >= 0.0
+
+
+def test_pipeline_groups_consecutive_anomalies_into_incidents(tmp_path: Path) -> None:
+    rng = np.random.default_rng(7)
+    ref_sig = rng.normal(1.0, 0.05, size=(120, 8))
+    # 600 samples with step=30, win=60 -> 19 windows.
+    # Inject two separate anomaly bursts separated by normal windows.
+    tgt_sig = np.tile(ref_sig, (5, 1))
+    tgt_sig[120:240, :3] += 1.5  # burst 1
+    tgt_sig[390:510, :3] += 1.5  # burst 2
+    labels = np.zeros(600, dtype=int)
+    labels[120:240] = 1
+    labels[390:510] = 1
+    cols = [f"s{i}" for i in range(8)]
+    ref = Recording("skab_ref", "skab", 1.0, cols, ref_sig, np.zeros(120, dtype=int), "normal")
+    tgt = Recording("skab_bursts", "skab", 1.0, cols, tgt_sig, labels, "valve1")
+
+    cfg = load_config(Path("config/default.yaml"))
+    cfg["paths"]["runs_dir"] = str(tmp_path / "runs")
+
+    res = run_pipeline(tgt, [ref], cfg, llm_provider="none", decision_backend="heuristic", offline=True)
+
+    assert res.summary["incident_count"] == 2
+    incidents = res.summary["incidents"]
+    assert len(incidents) == 2
+    for inc in incidents:
+        assert inc["window_count"] >= 2
+        assert inc["end_window"] > inc["start_window"]
+        assert inc["peak_severity"] > 0.0
+
+    with (res.run_dir / "tickets.csv").open("r", encoding="utf-8", newline="") as fh:
+        ticket_rows = list(csv.DictReader(fh))
+    assert len(ticket_rows) == 2
+
+    actions_md = (res.run_dir / "actions.md").read_text(encoding="utf-8")
+    assert actions_md.count("## Incident ") == 2
+
+    details_path = res.run_dir / "window_details.csv"
+    assert details_path.exists()
+    with details_path.open("r", encoding="utf-8", newline="") as fh:
+        detail_rows = list(csv.DictReader(fh))
+    assert len(detail_rows) == len(res.window_results)

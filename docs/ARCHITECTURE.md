@@ -20,7 +20,7 @@ flowchart TD
     Router -->|"Yes (cached by signature)"| Diagnostician["Agent 3: Diagnostician"]
     Diagnostician --> Planner["Agent 4: ActionPlanner"]
     Planner --> ActionLayer["Action Layer: n8n Webhook -> LocalDispatcher Fallback"]
-    ActionLayer --> Artifacts["runs/<ts>/NN_<agent>.md, actions.md, tickets.csv"]
+    ActionLayer --> Artifacts["runs/<ts>/NN_<agent>.md, n8n_status.md, actions.md, tickets.csv, window_details.csv"]
     Reporter --> Artifacts
 ```
 
@@ -48,8 +48,9 @@ flowchart TD
 - **Audit Trail (`RunLogger`)**: Writes `runs/YYYY-MM-DD_HH-MM-SS/NN_<agent>.md` for every step with input summary, reasoning, output JSON, ISO timestamp, and `llm` vs `fallback` mode.
 
 ### 4. Action Layer (`src/regimeguard/actions/`, `n8n/`)
-- **`N8nClient`**: POSTs `ActionPayload` JSON to the configured `n8n` webhook (`http://localhost:5678/webhook/regimeguard-decision` by default, `n8n/workflow.json` includes Webhook, Switch/If severity & confidence routing, and Wait for human approval).
-- **`LocalDispatcher`**: Always available as an automatic fallback when `n8n` is unreachable, appending structured entries to `actions.md` and `tickets.csv` inside the run directory.
+- **Incident Grouping (`pipeline.py`)**: Consecutive flagged windows are grouped into incidents (`incident_id`, `start_window`, `end_window`, `window_count`, `peak_severity`), dispatching one ticket and one action per incident while saving full per-window evidence and decisions to `window_details.csv`.
+- **`N8nClient`**: Probes webhook reachability once per run with a short timeout (`probe_timeout_seconds: 0.25`), logs status to `n8n_status.md`, and POSTs incident payloads when reachable or skips n8n immediately when down/offline.
+- **`LocalDispatcher`**: Always available as an automatic fallback when `n8n` is unreachable or disabled, appending one entry per incident to `actions.md` and `tickets.csv` inside the run directory.
 
 ## Verified Benchmark Summary (`results/metrics.csv`)
 

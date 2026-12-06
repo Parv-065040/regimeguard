@@ -19,6 +19,7 @@ Usage:
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -151,6 +152,106 @@ def _build_window_evidence(
     )
 
 
+def _is_flagged(record: WindowDecisionRecord) -> bool:
+    return record.decision.regime_status != "known_state" or record.decision.needs_human_review
+
+
+def group_incidents(records: list[WindowDecisionRecord], recording_id: str) -> list[dict[str, Any]]:
+    """Group consecutive flagged windows into incident summaries."""
+    groups: list[list[WindowDecisionRecord]] = []
+    for rec in records:
+        if not _is_flagged(rec):
+            continue
+        if groups and rec.window_index == groups[-1][-1].window_index + 1:
+            groups[-1].append(rec)
+        else:
+            groups.append([rec])
+
+    incidents: list[dict[str, Any]] = []
+    for idx, grp in enumerate(groups, start=1):
+        peak = max(
+            grp,
+            key=lambda r: (r.decision.severity, 1 if r.decision.regime_status == "anomaly" else 0),
+        )
+        diag_summary = (peak.diagnosis or {}).get("summary", peak.decision.rationale)
+        rec_action = (peak.action or {}).get("action", "auto_log")
+        incidents.append(
+            {
+                "incident_id": idx,
+                "recording_id": recording_id,
+                "start_window": grp[0].window_index,
+                "end_window": grp[-1].window_index,
+                "window_count": len(grp),
+                "peak_severity": round(float(peak.decision.severity), 4),
+                "regime_status": peak.decision.regime_status,
+                "confidence": round(float(peak.decision.confidence), 4),
+                "needs_human_review": any(r.decision.needs_human_review for r in grp),
+                "diagnosis": diag_summary,
+                "recommended_action": rec_action,
+            }
+        )
+    return incidents
+
+
+def _write_window_details(run_dir: Path, records: list[WindowDecisionRecord]) -> Path:
+    """Write per-window evidence and decision details to `window_details.csv`."""
+    out_path = run_dir / "window_details.csv"
+    fields = [
+        "window_index",
+        "start_sample",
+        "end_sample",
+        "regime_status",
+        "severity",
+        "confidence",
+        "needs_human_review",
+        "zscore_max",
+        "zscore_mean",
+        "defect_energy_ratio",
+        "regime_name",
+        "regime_distance",
+        "method_used",
+        "rationale",
+        "diagnosis",
+        "recommended_action",
+    ]
+    with out_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields)
+        writer.writeheader()
+        for r in records:
+            writer.writerow(
+                {
+                    "window_index": r.window_index,
+                    "start_sample": r.start_sample,
+                    "end_sample": r.end_sample,
+                    "regime_status": r.decision.regime_status,
+                    "severity": round(float(r.decision.severity), 4),
+                    "confidence": round(float(r.decision.confidence), 4),
+                    "needs_human_review": r.decision.needs_human_review,
+                    "zscore_max": round(float(r.evidence.zscore_max), 4),
+                    "zscore_mean": round(float(r.evidence.zscore_mean), 4),
+                    "defect_energy_ratio": round(float(r.evidence.defect_energy_ratio), 4),
+                    "regime_name": r.evidence.regime_match.regime_name,
+                    "regime_distance": round(float(r.evidence.regime_match.distance), 4),
+                    "method_used": r.evidence.method_used,
+                    "rationale": r.decision.rationale,
+                    "diagnosis": (r.diagnosis or {}).get("summary", ""),
+                    "recommended_action": (r.action or {}).get("action", ""),
+                }
+            )
+    return out_path
+
+
+def _dispatch_incident(dispatcher: N8nClient, incident: dict[str, Any]) -> None:
+    """Build standardized incident action payload and send to n8n/local fallback."""
+    payload = {
+        **incident,
+        "window_index": incident["start_window"],
+        "severity": incident["peak_severity"],
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    dispatcher.dispatch(payload)
+
+
 def _dispatch_action(
     dispatcher: N8nClient,
     recording: Recording,
@@ -229,7 +330,6 @@ def run_pipeline(
     )
 
     records: list[WindowDecisionRecord] = []
-    dispatched_any = False
     evidence_ms = 0.0
     decision_ms = 0.0
     diagnosis_and_plan_ms = 0.0
@@ -250,18 +350,19 @@ def run_pipeline(
             diag = crew.diagnose_flagged_window(ev, dec)
             act = crew.plan_action(dec, diag)
             diagnosis_and_plan_ms += (time.perf_counter() - t_stage) * 1000.0
-
-            t_stage = time.perf_counter()
-            _dispatch_action(dispatcher, recording, ev, dec, diag, act)
-            dispatch_ms += (time.perf_counter() - t_stage) * 1000.0
-            dispatched_any = True
         records.append(WindowDecisionRecord(win.index, win.start_sample, win.end_sample, ev, dec, diag, act))
 
-    if not dispatched_any and records:
+    _write_window_details(run_logger.run_dir, records)
+    incidents = group_incidents(records, recording.recording_id)
+
+    t_stage = time.perf_counter()
+    if incidents:
+        for inc in incidents:
+            _dispatch_incident(dispatcher, inc)
+    elif records:
         first = records[0]
-        t_stage = time.perf_counter()
         _dispatch_action(dispatcher, recording, first.evidence, first.decision, {"summary": "All windows nominal."}, {"action": "auto_log"})
-        dispatch_ms += (time.perf_counter() - t_stage) * 1000.0
+    dispatch_ms += (time.perf_counter() - t_stage) * 1000.0
 
     counts = {s: sum(1 for r in records if r.decision.regime_status == s) for s in ("known_state", "new_state", "anomaly")}
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -274,6 +375,8 @@ def run_pipeline(
         "llm_call_count": crew.llm_call_count,
         "total_windows": len(records),
         "counts": counts,
+        "incident_count": len(incidents),
+        "incidents": incidents,
         "n8n_reachable": n8n_reachable,
         "latency_ms_total": round(elapsed_ms, 2),
         "stage_timings_ms": {

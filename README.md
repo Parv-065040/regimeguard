@@ -13,7 +13,7 @@ flowchart LR
     Proc --> FP
     FP --> Dec["DecisionEngine (Laya / Jev / Heuristic)"]
     Dec -->|"known_state | new_state | anomaly"| Crew["Diagnostician (cached) + ActionPlanner + Reporter"]
-    Crew --> Act["n8n Webhook -> LocalDispatcher (actions.md, tickets.csv)"]
+    Crew --> Act["Incident Grouping -> n8n Webhook / LocalDispatcher (actions.md, tickets.csv, window_details.csv)"]
 ```
 
 See [ARCHITECTURE.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/ARCHITECTURE.md) for layer details and [MODULES.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/MODULES.md) for the module-by-module reference.

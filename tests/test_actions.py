@@ -87,6 +87,39 @@ def test_n8n_client_disabled_skips_probe_and_post(tmp_path: Path) -> None:
     assert res["n8n_skipped"] is True
 
 
+def test_local_dispatcher_formats_incident_payload(tmp_path: Path) -> None:
+    dispatcher = LocalDispatcher(run_dir=tmp_path)
+    payload = {
+        "recording_id": "fault_or007",
+        "incident_id": 1,
+        "start_window": 2,
+        "end_window": 5,
+        "window_count": 4,
+        "peak_severity": 0.91,
+        "window_index": 2,
+        "regime_status": "anomaly",
+        "severity": 0.91,
+        "confidence": 0.93,
+        "needs_human_review": True,
+        "diagnosis": "Outer-race defect harmonic spike.",
+        "recommended_action": "human_approval",
+        "timestamp": "2026-12-06T00:00:00+00:00",
+    }
+    dispatcher.dispatch(payload)
+
+    actions_md = (tmp_path / "actions.md").read_text(encoding="utf-8")
+    assert "Incident 1" in actions_md
+    assert "4 windows" in actions_md
+
+    with (tmp_path / "tickets.csv").open("r", encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert len(rows) == 1
+    assert rows[0]["start_window"] == "2"
+    assert rows[0]["end_window"] == "5"
+    assert rows[0]["window_count"] == "4"
+    assert rows[0]["peak_severity"] == "0.91"
+
+
 def test_n8n_workflow_json_structure() -> None:
     wf_path = Path("n8n/workflow.json")
     data = json.loads(wf_path.read_text(encoding="utf-8"))
