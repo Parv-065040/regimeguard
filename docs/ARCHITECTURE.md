@@ -54,21 +54,31 @@ flowchart TD
 
 ## Verified Benchmark Summary (`results/metrics.csv`)
 
-Evaluated offline (`llm_calls = 0`) on the downloaded CWRU (7 `.mat` files, zero-leakage split on `normal_0hp.mat`) and SKAB (34 labeled `.csv` files, per-file `ZScoreDetector` fit on `min(300, first_anom_idx)` and scored strictly on remaining samples) datasets:
+Evaluated offline (`llm_calls = 0`) on the downloaded CWRU (7 `.mat` files, zero-leakage splits on `normal_0hp.mat` and `normal_0..2hp.mat`) and SKAB (34 labeled `.csv` files, per-file `ZScoreDetector` fit on `min(300, first_anom_idx)` and scored strictly on remaining samples) datasets:
 
 | Dataset | Method | Precision | Recall | F1 | ROC-AUC | False Alarm Rate | Load-Change FA | Inner / Ball / Outer Recall | Latency (ms/win) |
 |---|---|---:|---:|---:|---:|---:|---:|---|---:|
 | cwru | 0_always_alarm | 0.1998 | 1.0000 | 0.3330 | 0.5000 | 1.0000 | 709 | 1.0000 / 1.0000 / 1.0000 | 0.000 |
 | cwru | A_zscore_only | 0.6062 | 1.0000 | 0.7548 | 1.0000 | 0.1622 | 115 | 1.0000 / 1.0000 / 1.0000 | 0.072 |
-| cwru | B_fft_envelope_only | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.257 |
-| cwru | C_strategist_routed | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.253 |
-| cwru | D_strategist_regime_aware | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.342 |
+| cwru | B_fft_envelope_only | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.251 |
+| cwru | C_strategist_routed | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.283 |
+| cwru | D_strategist_regime_aware | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.450 |
+| cwru_regime_0_2hp | 0_always_alarm | 0.4275 | 1.0000 | 0.5990 | 0.5000 | 1.0000 | 237 | 1.0000 / 1.0000 / 1.0000 | 0.000 |
+| cwru_regime_0_2hp | A_zscore_only | 0.4784 | 1.0000 | 0.6472 | 1.0000 | 0.8143 | 193 | 1.0000 / 1.0000 / 1.0000 | 0.077 |
+| cwru_regime_0_2hp | B_fft_envelope_only | 1.0000 | 0.6667 | 0.8000 | 0.9780 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.210 |
+| cwru_regime_0_2hp | C_strategist_routed | 1.0000 | 0.6667 | 0.8000 | 0.9780 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.266 |
+| cwru_regime_0_2hp | D_strategist_regime_aware | 1.0000 | 0.6836 | 0.8121 | 0.8418 | 0.0000 | 0 | 1.0000 / 0.0508 / 1.0000 | 1.417 |
 | skab | 0_always_alarm | 0.5665 | 1.0000 | 0.7232 | 0.5000 | 1.0000 | 0 | — | 0.000 |
-| skab | A_zscore_only | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.015 |
-| skab | B_fft_envelope_only | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.127 |
+| skab | A_zscore_only | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.014 |
+| skab | B_fft_envelope_only | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.129 |
 | skab | C_strategist_routed | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.013 |
-| skab | D_strategist_regime_aware | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.093 |
+| skab | D_strategist_regime_aware | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.099 |
+| skab_heldout | 0_always_alarm | 0.5727 | 1.0000 | 0.7283 | 0.5000 | 1.0000 | 0 | — | 0.000 |
+| skab_heldout | A_zscore_only | 0.6770 | 0.9563 | 0.7928 | 0.8632 | 0.6117 | 0 | — | 0.020 |
+| skab_heldout | B_fft_envelope_only | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.129 |
+| skab_heldout | C_strategist_routed | 0.6770 | 0.9563 | 0.7928 | 0.8632 | 0.6117 | 0 | — | 0.012 |
+| skab_heldout | D_strategist_regime_aware | 0.6770 | 0.9563 | 0.7928 | 0.7664 | 0.6117 | 0 | — | 0.103 |
 
 ## Known Limitations
-- **CWRU ball-fault sensitivity**: Hilbert envelope defect ratio misses `b007_0hp` ball faults (`cwru_ball_recall = 0.0169` for D, `0.0000` for B/C) while achieving `1.0000` on `inner_race` and `outer_race`.
-- **SKAB per-file baseline requirement**: Cross-run baseline drift in SKAB requires fitting `ZScoreDetector` on each run's initial normal segment (`min(300, first_anom_idx)`) with `skab_zscore_anomaly_threshold = 5.0`, and still yields `false_alarm_rate = 0.3413`.
+- **CWRU ball-fault sensitivity**: Hilbert envelope defect ratio misses `b007_0hp` ball faults (`cwru_ball_recall = 0.0169` on `cwru` and `0.0508` on `cwru_regime_0_2hp` for D; `0.0000` for B/C) while achieving `1.0000` on `inner_race` and `outer_race`.
+- **SKAB per-file baseline & held-out threshold**: Cross-run baseline drift in SKAB requires fitting `ZScoreDetector` on each run's initial normal segment (`min(300, first_anom_idx)`). Tuned-on-all (`5.0`) yields `F1 = 0.8206` (`FAR = 0.3413`), whereas tuning (`4.0`) strictly on the 17 even-position files yields `F1 = 0.7928` (`FAR = 0.6117`) on the 17 odd-position held-out files.

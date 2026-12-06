@@ -35,28 +35,42 @@ On Linux/macOS/Git Bash, equivalent targets are defined in [Makefile](file:///C:
 
 ## Benchmark Results (`results/metrics.csv`)
 
-Evaluated on the downloaded CWRU (7 `.mat` files; fitted on `normal_0hp.mat`, scored on `normal_1hp..3hp` + `fault_*`) and SKAB (34 labeled `.csv` files; `ZScoreDetector` fitted per-file on the initial normal segment `min(300, first_anom_idx)` and scored strictly on remaining samples) with `LLM_PROVIDER=none` (`llm_calls = 0`):
+Evaluated offline (`llm_calls = 0`) across four splits:
+- `cwru`: fitted on `normal_0hp.mat`, scored on `normal_1hp..3hp` + `fault_*`
+- `cwru_regime_0_2hp`: fitted on normal `0 hp`, `1 hp`, and `2 hp`, scored on unseen `normal_3hp` (237/237 windows classified as `new_state`, `0` `anomaly`) + `fault_*`
+- `skab`: tuned-on-all 34 labeled `.csv` files (`skab_zscore_anomaly_threshold = 5.0`), per-file `ZScoreDetector` fitted on `min(300, first_anom_idx)`
+- `skab_heldout`: threshold (`4.0`) selected on the 17 even-position SKAB files (sorted by name) and evaluated strictly on the 17 odd-position held-out files
 
 | Dataset | Method | Precision | Recall | F1 | ROC-AUC | False Alarm Rate | Load-Change FA | Inner / Ball / Outer Recall | Latency (ms/win) |
 |---|---|---:|---:|---:|---:|---:|---:|---|---:|
 | cwru | `0_always_alarm` | 0.1998 | 1.0000 | 0.3330 | 0.5000 | 1.0000 | 709 | 1.0000 / 1.0000 / 1.0000 | 0.000 |
 | cwru | `A_zscore_only` | 0.6062 | 1.0000 | 0.7548 | 1.0000 | 0.1622 | 115 | 1.0000 / 1.0000 / 1.0000 | 0.072 |
-| cwru | `B_fft_envelope_only` | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.257 |
-| cwru | `C_strategist_routed` | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.253 |
-| cwru | `D_strategist_regime_aware` | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.342 |
+| cwru | `B_fft_envelope_only` | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.251 |
+| cwru | `C_strategist_routed` | 1.0000 | 0.6667 | 0.8000 | 0.9634 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.283 |
+| cwru | `D_strategist_regime_aware` | 1.0000 | 0.6723 | 0.8041 | 0.8362 | 0.0000 | 0 | 1.0000 / 0.0169 / 1.0000 | 1.450 |
+| cwru_regime_0_2hp | `0_always_alarm` | 0.4275 | 1.0000 | 0.5990 | 0.5000 | 1.0000 | 237 | 1.0000 / 1.0000 / 1.0000 | 0.000 |
+| cwru_regime_0_2hp | `A_zscore_only` | 0.4784 | 1.0000 | 0.6472 | 1.0000 | 0.8143 | 193 | 1.0000 / 1.0000 / 1.0000 | 0.077 |
+| cwru_regime_0_2hp | `B_fft_envelope_only` | 1.0000 | 0.6667 | 0.8000 | 0.9780 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.210 |
+| cwru_regime_0_2hp | `C_strategist_routed` | 1.0000 | 0.6667 | 0.8000 | 0.9780 | 0.0000 | 0 | 1.0000 / 0.0000 / 1.0000 | 1.266 |
+| cwru_regime_0_2hp | `D_strategist_regime_aware` | 1.0000 | 0.6836 | 0.8121 | 0.8418 | 0.0000 | 0 | 1.0000 / 0.0508 / 1.0000 | 1.417 |
 | skab | `0_always_alarm` | 0.5665 | 1.0000 | 0.7232 | 0.5000 | 1.0000 | 0 | — | 0.000 |
-| skab | `A_zscore_only` | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.015 |
-| skab | `B_fft_envelope_only` | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.127 |
+| skab | `A_zscore_only` | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.014 |
+| skab | `B_fft_envelope_only` | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.129 |
 | skab | `C_strategist_routed` | 0.7706 | 0.8776 | 0.8206 | 0.8154 | 0.3413 | 0 | — | 0.013 |
-| skab | `D_strategist_regime_aware` | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.093 |
+| skab | `D_strategist_regime_aware` | 0.7706 | 0.8776 | 0.8206 | 0.7887 | 0.3413 | 0 | — | 0.099 |
+| skab_heldout | `0_always_alarm` | 0.5727 | 1.0000 | 0.7283 | 0.5000 | 1.0000 | 0 | — | 0.000 |
+| skab_heldout | `A_zscore_only` | 0.6770 | 0.9563 | 0.7928 | 0.8632 | 0.6117 | 0 | — | 0.020 |
+| skab_heldout | `B_fft_envelope_only` | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.0000 | 0 | — | 0.129 |
+| skab_heldout | `C_strategist_routed` | 0.6770 | 0.9563 | 0.7928 | 0.8632 | 0.6117 | 0 | — | 0.012 |
+| skab_heldout | `D_strategist_regime_aware` | 0.6770 | 0.9563 | 0.7928 | 0.7664 | 0.6117 | 0 | — | 0.103 |
 
 Generated plots: [f1_comparison.png](file:///C:/Users/Awantika%20Kholia/regimeguard/results/f1_comparison.png) and [load_change_false_alarms.png](file:///C:/Users/Awantika%20Kholia/regimeguard/results/load_change_false_alarms.png).
 
 ## Limitations
 
-- **CWRU ball-fault recall (`0.0169` for D, `0.0000` for B/C)**: While `D_strategist_regime_aware` eliminates all **115** load-change false alarms (`precision = 1.0000`, `inner_race_recall = 1.0000`, `outer_race_recall = 1.0000`), Hilbert envelope defect energy ratio (`500–5000 Hz` bandpass) misses nearly all `b007_0hp` ball-fault windows, pulling overall CWRU recall to **0.6723**.
-- **SKAB baseline requirement & remaining false alarms (`0.3413`)**: Fitting `ZScoreDetector` on `anomaly-free.csv` fails across SKAB test runs due to inter-run baseline drift (`FAR = 0.9109` at threshold `3.5`). Fitting on each file's initial normal segment (`min(300, first_anom_idx)`) with `skab_zscore_anomaly_threshold = 5.0` improves F1 to **0.8206** (`ROC-AUC = 0.8154` for A/C, `0.7887` for D), but still leaves a **0.3413** false alarm rate and requires an anomaly-free initial segment per run.
-- **Decision severity ranking (`ROC-AUC = 0.8362` on CWRU, `0.7887` on SKAB)**: `D_strategist_regime_aware` maps `new_state` load changes to `severity = 0.35` and `known_state` to `0.0–0.30`, which compresses continuous score separation compared to raw `z_max` (`1.0000` ROC-AUC on CWRU) or `defect_ratio` (`0.9634` ROC-AUC on CWRU).
+- **CWRU ball-fault recall (`0.0169` on `cwru`, `0.0508` on `cwru_regime_0_2hp` for D; `0.0000` for B/C)**: While `D_strategist_regime_aware` eliminates all load-change false alarms (`115` on `cwru`, `193` on `cwru_regime_0_2hp`; `precision = 1.0000`, `inner_race_recall = 1.0000`, `outer_race_recall = 1.0000`), Hilbert envelope defect energy ratio (`500–5000 Hz` bandpass) misses nearly all `b007_0hp` ball-fault windows.
+- **SKAB baseline requirement & held-out generalization (`FAR = 0.3413` tuned-on-all vs `0.6117` held-out)**: Fitting `ZScoreDetector` on `anomaly-free.csv` fails across SKAB test runs due to inter-run baseline drift (`FAR = 0.9109` at threshold `3.5`). Fitting on each file's initial normal segment (`min(300, first_anom_idx)`) with `skab_zscore_anomaly_threshold = 5.0` yields `F1 = 0.8206` (`FAR = 0.3413`) on all 34 files, while tuning the threshold (`4.0`) strictly on the 17 even-position files drops held-out F1 to **0.7928** and raises held-out FAR to **0.6117** on the 17 odd-position files.
+- **Decision severity ranking (`ROC-AUC = 0.8362` on `cwru`, `0.8418` on `cwru_regime_0_2hp`, `0.7887` on `skab`, `0.7664` on `skab_heldout`)**: `D_strategist_regime_aware` maps `new_state` load changes to `severity = 0.35` and `known_state` to `0.0–0.30`, which compresses continuous score separation compared to raw `z_max` or `defect_ratio`.
 
 ## Documentation
 
