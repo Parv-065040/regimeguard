@@ -11,7 +11,7 @@
 
 ---
 
-## 🏗️ Interactive System Architecture
+## 🏗️ System Architecture
 
 > *Tip: On GitHub, use the diagram's top-right interactive pan/zoom controls to explore each subsystem, or click the linked modules below.*
 
