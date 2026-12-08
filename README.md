@@ -141,7 +141,8 @@ sequenceDiagram
 <summary><strong>2. Strategist Routing & System-One Decision Engine</strong></summary>
 
 - **Physics-Guided Routing ([tools.py](src/regimeguard/agents/tools.py))**: Applying bearing-frequency FFT to `~1 Hz` SKAB data violates Nyquist physics (`B_fft_envelope_only` scores `F1 = 0.0000` on SKAB). The **Profiler** and **Strategist** inspect `sampling_rate_hz` and `periodicity_ratio` once per run, routing `≥ 500 Hz` periodic vibration to `fft` (+ Hilbert envelope) and `< 500 Hz` multi-sensor telemetry to `zscore`.
-- **Three-State Decision Engine ([heuristic_backend.py](src/regimeguard/decision/heuristic_backend.py), [laya_backend.py](src/regimeguard/decision/laya_backend.py))**:
+- **Three-State Decision Engine — TypeSafe AI Jev / Laya System-One ([laya_backend.py](src/regimeguard/decision/laya_backend.py), [jev_api_backend.py](src/regimeguard/decision/jev_api_backend.py), [heuristic_backend.py](src/regimeguard/decision/heuristic_backend.py))**:
+  - **TypeSafe AI Jev Integration**: Rather than using a conversational text LLM on every window, RegimeGuard's Decision Layer integrates TypeSafe AI's **Jev / System-One probabilistic decision architecture**—both locally via TypeSafe AI's open-source Python package **`laya`** (`laya.decide(agent, state, schema=LayaWindowSchema, return_details=True)`, returning single-pass calibrated probabilities and answer confidence over structured questions) and via the hosted **Jev API** (`JevApiDecisionEngine`), falling back transparently to the calibrated `HeuristicDecisionEngine` when offline:
   - 🟢 **`known_state`**: Matches a learned normal centroid and fault indicators are below threshold.
   - 🟣 **`new_state`**: Outside all learned regime centroids (`distance > 2.5`), **without** bearing-defect harmonics (`needs_human_review = True`, zero false alarm).
   - 🔴 **`anomaly`**: Confirmed fault indicators exceed calibrated bounds (`defect_energy_ratio >= 0.20` or `zscore_max >= threshold`).

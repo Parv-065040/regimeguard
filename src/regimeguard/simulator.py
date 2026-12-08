@@ -5,6 +5,19 @@ Purpose:
     temperature, current, RPM) across normal operation, load transitions,
     gradual degradation, sudden faults, persistent anomalies, and optional
     CWRU/SKAB dataset replay.
+
+Inputs:
+    `SimulatorConfig` specifying scenario, random seed, anomaly severity,
+    sampling rate, window size, and transition/fault window indices.
+
+Outputs:
+    Time-stamped `SimulatedWindow` objects and reference `Recording` baselines.
+
+Usage:
+    >>> from regimeguard.simulator import MachineSimulator, SimulatorConfig
+    >>> sim = MachineSimulator(SimulatorConfig(scenario="sudden_fault", seed=42))
+    >>> sim.start()
+    >>> win = sim.step_window()
 """
 
 from __future__ import annotations

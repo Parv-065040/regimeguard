@@ -8,7 +8,7 @@ Conversely, applying a single specialized algorithm everywhere fails across hete
 
 ## What RegimeGuard Delivers (Measured on Real CWRU & SKAB Data)
 
-All figures below are taken directly from [metrics.csv](file:///C:/Users/Awantika%20Kholia/regimeguard/results/metrics.csv), produced by running `scripts/evaluate.py` on the downloaded CWRU (7 `.mat` files) and SKAB (35 `.csv` files) benchmarks in offline mode (`llm_calls = 0`):
+All figures below are taken directly from [metrics.csv](../results/metrics.csv), produced by running `scripts/evaluate.py` on the downloaded CWRU (7 `.mat` files) and SKAB (35 `.csv` files) benchmarks in offline mode (`llm_calls = 0`):
 
 ### 1. Eliminating Load-Change False Alarms on Rotating Machinery (CWRU)
 - **Trivial baseline (`0_always_alarm`)**: Triggers **709** load-change false alarms on `cwru` (`F1 = 0.3330`, `ROC-AUC = 0.5000`, `false_alarm_rate = 1.0000`) and **237** on `cwru_regime_0_2hp` (`F1 = 0.5990`).

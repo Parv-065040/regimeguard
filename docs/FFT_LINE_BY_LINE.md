@@ -1,6 +1,6 @@
 # `fft_features.py` — Line-by-Line Oral Defense Guide
 
-This document quotes every line of executable logic in [fft_features.py](file:///C:/Users/Parv/regimeguard/src/regimeguard/signal/fft_features.py) and explains it in plain English.
+This document quotes every line of executable logic in [fft_features.py](../src/regimeguard/signal/fft_features.py) and explains it in plain English.
 
 ---
 

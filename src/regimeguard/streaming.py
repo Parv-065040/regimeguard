@@ -2,9 +2,25 @@
 
 Purpose:
     Consume windows from `MachineSimulator`, execute the real signal-processing,
-    regime-fingerprinting, System-One decision, event-triggered CrewAI agent,
+    regime-fingerprinting, System-One/Jev decision, event-triggered CrewAI agent,
     n8n/local action dispatch, and audit-logging layers without duplicating
     background threads or triggering uncontrolled LLM calls.
+
+Inputs:
+    `SimulatorConfig` and `StreamingConfig` (Offline Demo vs Live AI, LLM provider,
+    System-One/Jev decision backend, thresholds, and n8n webhook settings).
+
+Outputs:
+    Thread-safe `snapshot()` dictionaries for Streamlit UI plus timestamped
+    markdown (`NN_<agent>.md`, `report.md`, `actions.md`), CSV (`tickets.csv`),
+    and JSON/JSONL (`run_metadata.json`, `events.jsonl`, `notifications.jsonl`)
+    artifacts under `runs/YYYY-MM-DD_HH-MM-SS/`.
+
+Usage:
+    >>> from regimeguard.streaming import StreamingSession
+    >>> sess = StreamingSession()
+    >>> sess.simulator.start()
+    >>> row = sess.tick()
 """
 
 from __future__ import annotations
@@ -79,6 +95,8 @@ class StreamingSession:
         self.errors: list[str] = []
         self._dispatched_incident_keys: set[str] = set()
         self._last_status: str | None = None
+        self._last_backend_used: str = "heuristic" if self.stream_config.offline else self.stream_config.decision_backend
+        self._reporter_written: bool = False
         self._method_selected: str | None = None
         self._profile: dict[str, Any] | None = None
 
@@ -171,12 +189,28 @@ class StreamingSession:
         self.start()
 
     def stop(self) -> None:
-        """Stop simulation and join background thread cleanly."""
+        """Stop simulation, join background thread, and write final Reporter `.md` summary."""
         self.simulator.stop()
         self._stop_event.set()
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=2.0)
-        self._write_metadata()
+        with self._lock:
+            if self.window_records and not self._reporter_written:
+                counts = {
+                    s: sum(1 for r in self.window_records if r["regime_status"] == s)
+                    for s in ("known_state", "new_state", "anomaly")
+                }
+                run_summary = {
+                    "recording_id": f"stream_{self.sim_config.scenario}",
+                    "method_selected": self._method_selected or "pending",
+                    "decision_backend": self._last_backend_used,
+                    "total_windows": len(self.window_records),
+                    "counts": counts,
+                    "incident_count": len(self.incidents),
+                }
+                self._crew.summarize_run(run_summary)
+                self._reporter_written = True
+            self._write_metadata()
 
     def reset(
         self,
@@ -255,6 +289,7 @@ class StreamingSession:
                 signal_stats={"dominant_freq": round(dom_freq, 2), "top_defect": top_defect},
             )
             decision = self._engine.evaluate_window(evidence)
+            self._last_backend_used = decision.backend
 
             # Event-triggered Diagnostician & ActionPlanner on flagged state transitions
             diagnosis: dict[str, Any] | None = None
@@ -384,6 +419,7 @@ class StreamingSession:
                 "scenario": self.sim_config.scenario,
                 "mode": "offline_demo" if self.stream_config.offline else "live_ai",
                 "method_selected": self._method_selected or "pending",
+                "decision_backend_used": self._last_backend_used,
                 "n8n_enabled": self._n8n_client.enabled,
                 "n8n_reachable": self.n8n_reachable,
                 "agent_telemetry": self._crew.get_telemetry(),

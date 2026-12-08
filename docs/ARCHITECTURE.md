@@ -29,7 +29,7 @@ flowchart TD
 ### 1. Signal Layer (`src/regimeguard/signal/`)
 - **Windowing (`windows.py`)**: Segments `(n_samples, n_channels)` arrays into fixed `WindowSlice` objects. Supports overlap (`step_size`) and `pad_short=True` so short recordings never produce empty arrays or `NaN` reductions.
 - **Z-Score (`zscore.py`)**: Fits per-channel mean and standard deviation on reference normal recordings, clamping near-zero standard deviations (`std < eps`) to prevent `NaN`/`inf` on stuck sensors.
-- **Hann FFT (`fft_features.py`)**: Computes DC-removed, Hann-windowed `rfft` magnitudes, top frequency peaks, band energies (`low`, `mid`, `high`), spectral centroid, and RMS. Every executable line is explained in [FFT_LINE_BY_LINE.md](file:///C:/Users/Awantika%20Kholia/regimeguard/docs/FFT_LINE_BY_LINE.md).
+- **Hann FFT (`fft_features.py`)**: Computes DC-removed, Hann-windowed `rfft` magnitudes, top frequency peaks, band energies (`low`, `mid`, `high`), spectral centroid, and RMS. Every executable line is explained in [FFT_LINE_BY_LINE.md](FFT_LINE_BY_LINE.md).
 - **Hilbert Envelope (`envelope.py`)**: Bandpass-filters high-rate vibration signals (`500–5000 Hz` by default), extracts the analytic signal amplitude via `scipy.signal.hilbert`, and checks envelope spectrum energy around CWRU bearing defect multiples (`inner_race=5.4152`, `outer_race=3.5848`, `ball_spin=4.7135`, `cage=0.39828`) multiplied by shaft frequency (`RPM / 60`).
 
 ### 2. Regime & Decision Layer (`src/regimeguard/regime/`, `src/regimeguard/decision/`)

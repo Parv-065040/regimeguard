@@ -63,6 +63,13 @@ def render() -> None:
             help="Offline Demo uses deterministic fallbacks with zero external calls. Live AI uses CrewAI + Gemini when GEMINI_API_KEY is configured.",
         )
         is_offline = mode_choice.startswith("Offline")
+        decision_backend = st.selectbox(
+            "Decision Backend (System-One / Jev)",
+            options=["heuristic", "laya", "jev_api"],
+            index=0,
+            disabled=is_offline,
+            help="laya runs TypeSafe AI's open-source System-One/Jev structured decision model locally; jev_api calls hosted TypeSafe AI Jev; both fall back transparently to heuristic if offline or unconfigured.",
+        )
         enable_n8n = st.checkbox(
             "Enable n8n Webhook Dispatch",
             value=not is_offline,
@@ -82,6 +89,7 @@ def render() -> None:
         offline=is_offline,
         llm_provider="none" if is_offline else "gemini",
         llm_model=env_status["gemini_model_env"],
+        decision_backend="heuristic" if is_offline else decision_backend,
         enable_n8n=enable_n8n and not is_offline,
         n8n_webhook_url=env_status["n8n_webhook_url"],
         runs_dir=root / "runs",
@@ -139,7 +147,9 @@ def render() -> None:
         if snap["n8n_reachable"]
         else mode_pill_html("n8n: LOCAL FALLBACK SINK", PALETTE["amber"])
     )
-    st.markdown(f"{mode_pill} {exec_pill} {n8n_pill}", unsafe_allow_html=True)
+    dec_used = snap.get("decision_backend_used", "heuristic")
+    dec_pill = mode_pill_html(f"DECISION: {dec_used.upper()}", PALETTE["cyan"])
+    st.markdown(f"{mode_pill} {dec_pill} {exec_pill} {n8n_pill}", unsafe_allow_html=True)
     st.caption(f"Run ID: `{snap['run_id']}` · Simulator State: **{snap['state'].upper()}** · Scenario: `{snap['scenario']}`")
 
     wdf = snap["windows_df"]

@@ -15,8 +15,9 @@ Industrial predictive-maintenance thresholds fail in production because **a heal
 2. **Strategy Layer (`Profiler` & `Strategist` Agents)**:
    - Inspects sampling rate, channel count, and spectral periodicity once per run.
    - Routes high-rate periodic vibration (`≥ 500 Hz`) to **FFT + Hilbert Envelope** and low-rate multi-sensor process telemetry (`~1 Hz` SKAB) to **Multi-Channel Z-Score**—respecting Nyquist physics.
-3. **System-One Decision Layer (`src/regimeguard/decision/`)**:
-   - Classifies every window into `known_state` (emerald), `new_state` (violet — unseen load/speed without defect harmonics, flagged for human review rather than false alarm), or `anomaly` (red — confirmed defect modulation or multi-sensor spike), using `HeuristicDecisionEngine` or `LayaBackend`.
+3. **System-One / Jev Decision Layer (`src/regimeguard/decision/`)**:
+   - Integrates **TypeSafe AI's Jev / System-One probabilistic decision models** via both the open-source local package **`laya`** (`laya==0.5.12`, [`laya_backend.py`](../src/regimeguard/decision/laya_backend.py) — taking structured window `state` + `LayaWindowSchema` questions and returning single-pass calibrated probabilities and confidence without generating conversational text) and the hosted **Jev API** ([`jev_api_backend.py`](../src/regimeguard/decision/jev_api_backend.py)), with transparent offline fallback to [`heuristic_backend.py`](../src/regimeguard/decision/heuristic_backend.py).
+   - Classifies every window into `known_state` (emerald), `new_state` (violet — unseen load/speed without defect harmonics, flagged for human review rather than false alarm), or `anomaly` (red — confirmed defect modulation or multi-sensor spike).
 4. **Action, Agent & Audit Layer (`Diagnostician`, `ActionPlanner`, `Reporter`, `N8nClient`, `RunLogger`)**:
    - Event-triggered CrewAI agents (backed by Gemini `gemini-3.5-flash-lite` or Ollama, with bounded call budgets, caching, and transparent deterministic fallbacks) diagnose flagged transitions and group consecutive windows into incidents.
    - Dispatches incidents with `event_id` deduplication to **n8n** (`POST /webhook/regimeguard-decision`) for human approval/rejection or to the local audit sink (`runs/<timestamp>/`).

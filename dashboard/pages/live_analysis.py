@@ -8,6 +8,7 @@ import streamlit as st
 
 from lib.analysis import analyze_recording, compute_window_spectrum
 from lib.data import (
+    get_repo_root,
     list_bundled_samples,
     load_config_dict,
     load_cwru_reference_recordings,
@@ -376,5 +377,10 @@ def render() -> None:
         height=300,
     )
     st.plotly_chart(fig_sgram, use_container_width=True)
+
+    fft_doc = get_repo_root() / "docs" / "FFT_LINE_BY_LINE.md"
+    if fft_doc.exists():
+        with st.expander("📖 Explain FFT Code Line-by-Line (Oral Defense / Viva Guide)"):
+            st.markdown(fft_doc.read_text(encoding="utf-8"))
 
     render_footer()
