@@ -1,5 +1,5 @@
 {
-  "name": "RegimeGuard Decision Router",
+  "name": "RegimeGuard Decision Router & Approval",
   "nodes": [
     {
       "parameters": {
@@ -12,7 +12,7 @@
       "name": "RegimeGuard Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [220, 300],
+      "position": [200, 300],
       "webhookId": "regimeguard-decision"
     },
     {
@@ -51,7 +51,7 @@
       "name": "Needs Human Approval?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [480, 300]
+      "position": [440, 300]
     },
     {
       "parameters": {
@@ -62,8 +62,37 @@
       "name": "Wait for Human Approval",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [760, 180],
+      "position": [700, 160],
       "webhookId": "regimeguard-human-approval"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-approved",
+              "leftValue": "={{ $json.body.decision }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-approved",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [940, 160]
     },
     {
       "parameters": {
@@ -83,7 +112,27 @@
       "name": "Log Approved Ticket",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1020, 180]
+      "position": [1180, 100]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-rejected",
+              "name": "ticket_status",
+              "value": "human_rejected_closed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-log-rejected",
+      "name": "Log Rejected Ticket",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1180, 240]
     },
     {
       "parameters": {
@@ -121,7 +170,7 @@
       "name": "Notify Operator?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [760, 420]
+      "position": [700, 420]
     },
     {
       "parameters": {
@@ -129,14 +178,14 @@
         "url": "={{ $env.NOTIFY_WEBHOOK_URL || 'http://localhost:5678/webhook/notify-sink' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { text: 'RegimeGuard Alert: ' + $json.body.recording_id + ' [' + $json.body.regime_status + '] severity=' + $json.body.severity } }}",
+        "jsonBody": "={{ { event_id: $json.body.event_id, text: 'RegimeGuard Alert: ' + $json.body.recording_id + ' [' + $json.body.regime_status + '] severity=' + $json.body.severity } }}",
         "options": {}
       },
       "id": "node-notify",
-      "name": "Notify Discord/Telegram Webhook",
+      "name": "Notify Configured Sink",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1020, 360]
+      "position": [960, 360]
     },
     {
       "parameters": {
@@ -156,72 +205,35 @@
       "name": "Auto-Log Ticket",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1020, 500]
+      "position": [960, 500]
     }
   ],
   "connections": {
     "RegimeGuard Webhook": {
-      "main": [
-        [
-          {
-            "node": "Needs Human Approval?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Needs Human Approval?", "type": "main", "index": 0 }]]
     },
     "Needs Human Approval?": {
       "main": [
-        [
-          {
-            "node": "Wait for Human Approval",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Notify Operator?",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Wait for Human Approval", "type": "main", "index": 0 }],
+        [{ "node": "Notify Operator?", "type": "main", "index": 0 }]
       ]
     },
     "Wait for Human Approval": {
+      "main": [[{ "node": "Approved?", "type": "main", "index": 0 }]]
+    },
+    "Approved?": {
       "main": [
-        [
-          {
-            "node": "Log Approved Ticket",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Log Approved Ticket", "type": "main", "index": 0 }],
+        [{ "node": "Log Rejected Ticket", "type": "main", "index": 0 }]
       ]
     },
     "Notify Operator?": {
       "main": [
-        [
-          {
-            "node": "Notify Discord/Telegram Webhook",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Auto-Log Ticket",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Notify Configured Sink", "type": "main", "index": 0 }],
+        [{ "node": "Auto-Log Ticket", "type": "main", "index": 0 }]
       ]
     }
   },
   "active": false,
-  "settings": {
-    "executionOrder": "v1"
-  },
-  "versionId": "1"
+  "settings": { "executionOrder": "v1" }
 }

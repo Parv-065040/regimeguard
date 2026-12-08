@@ -1,7 +1,9 @@
-"""Data loading helpers for metrics, bundled samples, and docs."""
+"""Data loading helpers for metrics, bundled samples, run artifacts, and docs."""
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,29 @@ def ensure_src_on_path() -> Path:
     if str(src_dir) not in sys.path:
         sys.path.insert(0, str(src_dir))
     return src_dir
+
+
+def load_env_safe() -> None:
+    """Load `.env` if `python-dotenv` is installed (never exposes values)."""
+    try:
+        from dotenv import load_dotenv
+
+        env_path = get_repo_root() / ".env"
+        if env_path.exists():
+            load_dotenv(env_path, override=False)
+    except ImportError:
+        pass
+
+
+def get_environment_status() -> dict[str, Any]:
+    """Return safe boolean/non-secret environment configuration status."""
+    load_env_safe()
+    return {
+        "llm_provider_env": os.getenv("LLM_PROVIDER", "none"),
+        "gemini_key_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+        "gemini_model_env": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+        "n8n_webhook_url": os.getenv("N8N_WEBHOOK_URL", "http://localhost:5678/webhook/regimeguard-decision"),
+    }
 
 
 def load_metrics_df(metrics_path: Path | None = None) -> pd.DataFrame:
@@ -135,24 +160,10 @@ def list_bundled_samples() -> list[dict[str, str]]:
     for path in sorted(samples_dir.iterdir()):
         if path.suffix == ".npz":
             sid = path.stem
-            items.append(
-                {
-                    "id": sid,
-                    "label": label_map.get(sid, sid),
-                    "dataset": "cwru",
-                    "path": str(path),
-                }
-            )
+            items.append({"id": sid, "label": label_map.get(sid, sid), "dataset": "cwru", "path": str(path)})
         elif path.name.endswith(".csv.gz"):
             sid = path.name[: -len(".csv.gz")]
-            items.append(
-                {
-                    "id": sid,
-                    "label": label_map.get(sid, sid),
-                    "dataset": "skab",
-                    "path": str(path),
-                }
-            )
+            items.append({"id": sid, "label": label_map.get(sid, sid), "dataset": "skab", "path": str(path)})
     return items
 
 
@@ -217,3 +228,77 @@ def load_cwru_reference_recordings() -> list[Any]:
         except FileNotFoundError:
             continue
     return refs
+
+
+def list_run_directories() -> list[dict[str, str]]:
+    """List available run directories (`docs/sample_run_incident_outer_race` and `runs/*`)."""
+    root = get_repo_root()
+    runs: list[dict[str, str]] = []
+    runs_dir = root / "runs"
+    if runs_dir.exists():
+        for p in sorted(runs_dir.iterdir(), reverse=True):
+            if p.is_dir() and not p.name.startswith("."):
+                runs.append({"label": f"Live/Run: {p.name}", "path": str(p)})
+    sample_inc = root / "docs" / "sample_run_incident_outer_race"
+    if sample_inc.exists():
+        runs.append({"label": "Reference Sample: sample_run_incident_outer_race", "path": str(sample_inc)})
+    return runs
+
+
+def load_tickets_df(run_dir: Path) -> pd.DataFrame:
+    """Load `tickets.csv` from a run directory, normalizing per-incident or per-window columns."""
+    tickets_path = run_dir / "tickets.csv"
+    if not tickets_path.exists():
+        return pd.DataFrame()
+    df = pd.read_csv(tickets_path)
+    if df.empty:
+        return df
+    # Normalize severity column generically
+    if "severity" not in df.columns and "peak_severity" in df.columns:
+        df["severity"] = df["peak_severity"]
+    if "peak_severity" not in df.columns and "severity" in df.columns:
+        df["peak_severity"] = df["severity"]
+    if "approval_status" not in df.columns:
+        df["approval_status"] = np.where(df.get("needs_human_review", False), "pending", "auto_logged")
+    return df
+
+
+def load_run_artifacts(run_dir: Path) -> dict[str, Any]:
+    """Load metadata, events, notifications, agent markdown files, and report from a run dir."""
+    meta_path = run_dir / "run_metadata.json"
+    metadata = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+
+    events: list[dict[str, Any]] = []
+    ev_path = run_dir / "events.jsonl"
+    if ev_path.exists():
+        for line in ev_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+
+    notifications: list[dict[str, Any]] = []
+    notif_path = run_dir / "notifications.jsonl"
+    if notif_path.exists():
+        for line in notif_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    notifications.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+
+    agent_md_files = sorted(
+        [p for p in run_dir.glob("[0-9][0-9]_*.md")],
+        key=lambda p: p.name,
+    )
+    report_path = run_dir / "report.md"
+    report_md = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
+
+    return {
+        "metadata": metadata,
+        "events": events,
+        "notifications": notifications,
+        "agent_md_files": agent_md_files,
+        "report_md": report_md,
+    }

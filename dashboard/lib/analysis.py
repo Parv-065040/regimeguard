@@ -210,3 +210,115 @@ def compute_window_spectrum(
         "spec_times": spec_t,
         "spec_power": 10.0 * np.log10(np.maximum(spec_sxx, 1e-12)),
     }
+
+
+def compute_threshold_what_if(
+    scores: np.ndarray,
+    labels: np.ndarray,
+    threshold: float,
+) -> dict[str, Any]:
+    """Compute confusion matrix, precision, recall, FAR, and PR curve for a threshold."""
+    sc = np.asarray(scores, dtype=np.float64)
+    yt = np.asarray(labels, dtype=np.int64)
+    yp = (sc >= threshold).astype(np.int64)
+
+    tp = int(np.sum((yp == 1) & (yt == 1)))
+    fp = int(np.sum((yp == 1) & (yt == 0)))
+    tn = int(np.sum((yp == 0) & (yt == 0)))
+    fn = int(np.sum((yp == 0) & (yt == 1)))
+
+    prec = tp / max(tp + fp, 1)
+    rec = tp / max(tp + fn, 1)
+    far = fp / max(fp + tn, 1)
+    f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+
+    # Sweep thresholds for PR curve
+    grid = np.linspace(float(np.min(sc)) if len(sc) else 0.0, float(np.max(sc)) + 1e-6 if len(sc) else 1.0, 40)
+    pr_points = []
+    for th in grid:
+        p_arr = (sc >= th).astype(np.int64)
+        tp_i = int(np.sum((p_arr == 1) & (yt == 1)))
+        fp_i = int(np.sum((p_arr == 1) & (yt == 0)))
+        fn_i = int(np.sum((p_arr == 0) & (yt == 1)))
+        pr_points.append(
+            {
+                "threshold": float(th),
+                "precision": tp_i / max(tp_i + fp_i, 1),
+                "recall": tp_i / max(tp_i + fn_i, 1),
+            }
+        )
+
+    return {
+        "tp": tp,
+        "fp": fp,
+        "tn": tn,
+        "fn": fn,
+        "precision": round(prec, 4),
+        "recall": round(rec, 4),
+        "false_alarm_rate": round(far, 4),
+        "f1": round(f1, 4),
+        "pr_curve": pd.DataFrame(pr_points),
+    }
+
+
+def compute_regime_pca(
+    recordings: list[Recording],
+    reference_recordings: list[Recording],
+    window_size: int = 2048,
+    distance_threshold: float = 2.5,
+) -> dict[str, Any]:
+    """Compute 2D/3D PCA coordinates of regime fingerprint vectors across recordings."""
+    refs = reference_recordings or recordings[:1]
+    labeled_windows: dict[str, list[np.ndarray]] = {}
+    for idx, r in enumerate(refs):
+        rname = r.regime_label or f"regime_{idx}"
+        slices = make_windows(r.signals, window_size=window_size, step_size=window_size, pad_short=True)
+        labeled_windows.setdefault(rname, []).extend(s.data[:, 0] for s in slices)
+
+    fp = RegimeFingerprinter(distance_threshold=distance_threshold).fit(
+        labeled_windows, sampling_rate_hz=refs[0].sampling_rate_hz
+    )
+
+    rows: list[dict[str, Any]] = []
+    vecs: list[np.ndarray] = []
+    for rec in recordings:
+        slices = make_windows(rec.signals, window_size=window_size, step_size=window_size, pad_short=True)
+        for sl in slices:
+            rm = fp.match(sl.data[:, 0], sampling_rate_hz=rec.sampling_rate_hz)
+            norm_vec = (rm.feature_vector - fp.mean_) / fp.scale_
+            vecs.append(norm_vec)
+            verdict = "known_state" if rm.is_known else ("anomaly" if (rec.labels is not None and np.max(rec.labels[sl.start_sample:sl.end_sample]) == 1) else "new_state")
+            rows.append(
+                {
+                    "recording_id": rec.recording_id,
+                    "window_index": sl.index,
+                    "verdict": verdict,
+                    "matched_regime": rm.regime_name or "unseen",
+                    "distance": round(float(rm.distance), 4),
+                }
+            )
+
+    mat = np.vstack(vecs)
+    centered = mat - np.mean(mat, axis=0)
+    _, _, vt = np.linalg.svd(centered, full_matrices=False)
+    proj = centered @ vt[:3].T
+
+    df = pd.DataFrame(rows)
+    df["pc1"] = proj[:, 0]
+    df["pc2"] = proj[:, 1] if proj.shape[1] > 1 else 0.0
+    df["pc3"] = proj[:, 2] if proj.shape[1] > 2 else 0.0
+
+    # Project learned centroids into the same PCA space
+    centroid_rows = []
+    for cname, cvec in fp.centroids_.items():
+        c_proj = (cvec - np.mean(mat, axis=0)) @ vt[:3].T
+        centroid_rows.append(
+            {
+                "regime": cname,
+                "pc1": float(c_proj[0]),
+                "pc2": float(c_proj[1]) if len(c_proj) > 1 else 0.0,
+                "pc3": float(c_proj[2]) if len(c_proj) > 2 else 0.0,
+            }
+        )
+
+    return {"windows": df, "centroids": pd.DataFrame(centroid_rows), "distance_threshold": distance_threshold}

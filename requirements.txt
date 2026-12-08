@@ -3,6 +3,7 @@ scipy==1.17.1
 scikit-learn==1.9.1
 pandas==2.2.3
 matplotlib==3.11.2
+plotly==7.2.0
 pyyaml==6.0.4
 requests==2.34.2
 python-dotenv==1.2.4
@@ -10,4 +11,5 @@ pydantic==2.12.5
 pytest==9.2.0
 streamlit==1.68.0
 crewai==1.15.49
+google-genai==3.8.0
 laya==0.5.12

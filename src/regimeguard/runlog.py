@@ -1,20 +1,9 @@
-"""Timestamped markdown audit logger for RegimeGuard agent runs.
+"""Timestamped markdown and JSONL audit logger for RegimeGuard runs.
 
 Purpose:
     Create a unique `runs/YYYY-MM-DD_HH-MM-SS/` directory per pipeline run
-    and write one structured markdown file (`NN_<agent>.md`) for every agent step.
-
-Inputs:
-    Agent step metadata: step number, agent name, input summary, reasoning,
-    JSON-serializable output dict, and execution mode (`"llm"` or `"fallback"`).
-
-Outputs:
-    Path to the created markdown file inside `runs/<timestamp>/`.
-
-Usage:
-    >>> from pathlib import Path
-    >>> from regimeguard.runlog import RunLogger
-    >>> logger = RunLogger(Path("runs"))
+    and write structured markdown (`NN_<agent>.md`, `report.md`), machine-readable
+    JSONL (`events.jsonl`), and run metadata (`run_metadata.json`).
 """
 
 from __future__ import annotations
@@ -47,7 +36,7 @@ def _slugify(agent_name: str) -> str:
 
 
 class RunLogger:
-    """Writes per-step markdown audit logs under `runs/YYYY-MM-DD_HH-MM-SS/`."""
+    """Writes per-step markdown and JSONL audit logs under `runs/YYYY-MM-DD_HH-MM-SS/`."""
 
     def __init__(self, runs_root: Path | str = Path("runs"), run_dir: Path | None = None) -> None:
         self.runs_root = Path(runs_root)
@@ -56,6 +45,9 @@ class RunLogger:
             self.run_dir.mkdir(parents=True, exist_ok=True)
         else:
             self.run_dir = _unique_run_dir(self.runs_root)
+        self.events_path = self.run_dir / "events.jsonl"
+        self.metadata_path = self.run_dir / "run_metadata.json"
+        self.report_path = self.run_dir / "report.md"
 
     def log_agent_step(
         self,
@@ -65,6 +57,10 @@ class RunLogger:
         reasoning: str,
         output_data: dict[str, Any],
         mode: Literal["llm", "fallback"],
+        latency_ms: float | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        error: str | None = None,
     ) -> Path:
         """Write `NN_<agent>.md` with input, reasoning, JSON output, timestamp, and mode."""
         timestamp = datetime.now(timezone.utc).isoformat()
@@ -72,13 +68,65 @@ class RunLogger:
         out_path = self.run_dir / filename
 
         payload_json = json.dumps(output_data, indent=2, default=str)
+        meta_lines = [
+            f"- **Timestamp:** {timestamp}",
+            f"- **Mode:** `{mode}`",
+        ]
+        if provider:
+            meta_lines.append(f"- **Provider:** `{provider}`")
+        if model:
+            meta_lines.append(f"- **Model:** `{model}`")
+        if latency_ms is not None:
+            meta_lines.append(f"- **Latency (ms):** {latency_ms:.2f}")
+        if error:
+            meta_lines.append(f"- **Fallback Reason:** {error}")
+
         content = (
             f"# Step {step_num:02d}: {agent_name}\n\n"
-            f"- **Timestamp:** {timestamp}\n"
-            f"- **Mode:** `{mode}`\n\n"
-            f"## Input Summary\n{input_summary}\n\n"
+            + "\n".join(meta_lines)
+            + f"\n\n## Input Summary\n{input_summary}\n\n"
             f"## Reasoning\n{reasoning}\n\n"
             f"## Output JSON\n```json\n{payload_json}\n```\n"
         )
         out_path.write_text(content, encoding="utf-8")
+        self.append_event(
+            "agent_step",
+            {
+                "step_num": step_num,
+                "agent": agent_name,
+                "mode": mode,
+                "provider": provider,
+                "model": model,
+                "latency_ms": round(float(latency_ms), 2) if latency_ms is not None else None,
+                "error": error,
+                "input_summary": input_summary,
+                "artifact": filename,
+            },
+        )
         return out_path
+
+    def append_event(self, event_type: str, payload: dict[str, Any]) -> Path:
+        """Append one machine-readable JSONL event to `events.jsonl`."""
+        record = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "event_type": event_type,
+            **payload,
+        }
+        with self.events_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, default=str) + "\n")
+        return self.events_path
+
+    def write_metadata(self, metadata: dict[str, Any]) -> Path:
+        """Write or update `run_metadata.json` (never include secrets)."""
+        safe = {
+            k: v
+            for k, v in metadata.items()
+            if "key" not in k.lower() and "secret" not in k.lower() and "token" not in k.lower()
+        }
+        self.metadata_path.write_text(json.dumps(safe, indent=2, default=str), encoding="utf-8")
+        return self.metadata_path
+
+    def write_report(self, markdown_text: str) -> Path:
+        """Write final human-readable `report.md`."""
+        self.report_path.write_text(markdown_text, encoding="utf-8")
+        return self.report_path

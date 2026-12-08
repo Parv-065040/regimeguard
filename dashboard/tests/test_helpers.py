@@ -113,3 +113,26 @@ def test_load_bundled_samples_and_analyze_synthetic() -> None:
     assert len(spec["freqs"]) > 0
     assert len(spec["env_freqs"]) > 0
     assert spec["spec_power"].ndim == 2
+
+
+def test_threshold_what_if_and_pca_and_ticket_loader() -> None:
+    """Threshold what-if, PCA projection, and per-incident ticket loader work cleanly."""
+    from lib.analysis import compute_regime_pca, compute_threshold_what_if
+    from lib.data import get_repo_root, load_cwru_reference_recordings, load_tickets_df
+
+    scores = np.array([0.05, 0.10, 0.35, 0.50], dtype=np.float64)
+    labels = np.array([0, 0, 1, 1], dtype=np.int64)
+    wi = compute_threshold_what_if(scores, labels, threshold=0.20)
+    assert wi["tp"] == 2 and wi["fp"] == 0 and wi["tn"] == 2 and wi["fn"] == 0
+    assert wi["f1"] == 1.0
+
+    refs = load_cwru_reference_recordings()
+    pca_out = compute_regime_pca(refs[:2], refs[:2], window_size=2048)
+    assert {"pc1", "pc2", "pc3", "verdict"}.issubset(pca_out["windows"].columns)
+    assert len(pca_out["centroids"]) >= 1
+
+    sample_dir = get_repo_root() / "docs" / "sample_run_incident_outer_race"
+    tdf = load_tickets_df(sample_dir)
+    assert not tdf.empty
+    assert "severity" in tdf.columns
+    assert "approval_status" in tdf.columns

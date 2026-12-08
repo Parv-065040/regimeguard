@@ -1,21 +1,53 @@
-"""Benchmark page: generic metrics.csv visualizations and documented limitations."""
+"""Analytics & Benchmarks page: generic metrics.csv views + interactive Threshold What-If."""
 
 from __future__ import annotations
 
-import pandas as pd
+import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from lib.data import load_metrics, summarize_metrics_kpis
-from lib.theme import PALETTE, render_footer, render_page_header
+from lib.analysis import analyze_recording, compute_threshold_what_if
+from lib.data import (
+    list_bundled_samples,
+    load_cwru_reference_recordings,
+    load_metrics,
+    load_sample_recording,
+    summarize_metrics_kpis,
+)
+from lib.theme import PALETTE, render_footer, render_kpi_card, render_page_header
+
+
+@st.cache_data(show_spinner=False)
+def _bundled_cwru_scores() -> tuple[np.ndarray, np.ndarray]:
+    """Compute real defect_energy_ratio scores and ground-truth labels on bundled CWRU samples."""
+    refs = load_cwru_reference_recordings()
+    samples = [s for s in list_bundled_samples() if s["dataset"] == "cwru"]
+    all_scores: list[float] = []
+    all_labels: list[int] = []
+    for s in samples:
+        rec = load_sample_recording(s["id"])
+        res = analyze_recording(
+            recording=rec,
+            reference_recordings=refs,
+            window_size=2048,
+            step_size=2048,
+            zscore_threshold=3.5,
+            defect_threshold=0.20,
+            method_override="fft",
+        )
+        wdf = res["windows_df"]
+        all_scores.extend(wdf["defect_energy_ratio"].astype(float).tolist())
+        gt = [int(v) if v is not None else 0 for v in wdf["ground_truth"].tolist()]
+        all_labels.extend(gt)
+    return np.asarray(all_scores, dtype=np.float64), np.asarray(all_labels, dtype=np.int64)
 
 
 def render() -> None:
-    """Render the Benchmark page."""
+    """Render the Analytics & Benchmarks page."""
     render_page_header(
-        "Benchmark",
-        "Measured evaluation results loaded directly from results/metrics.csv across all datasets and baselines.",
+        "Analytics & Benchmarks",
+        "Measured evaluation results from results/metrics.csv plus an interactive threshold what-if explorer.",
     )
 
     df = load_metrics()
@@ -27,7 +59,6 @@ def render() -> None:
     kpis = summarize_metrics_kpis(df)
     datasets = kpis["datasets"]
 
-    # 1. Grouped bars per method and dataset
     metric_candidates = [m for m in ("f1", "precision", "recall", "false_alarm_rate") if m in df.columns]
     selected_metric = st.selectbox("Primary comparison metric", options=metric_candidates, index=0)
 
@@ -40,10 +71,9 @@ def render() -> None:
         title=f"{selected_metric.replace('_', ' ').title()} by Dataset and Method",
         labels={"dataset": "Dataset Group", selected_metric: selected_metric.replace("_", " ").title(), "method": "Method"},
     )
-    fig_bar.update_layout(height=360)
+    fig_bar.update_layout(height=350)
     st.plotly_chart(fig_bar, use_container_width=True)
 
-    # 2. Radar chart + Load-change false alarms
     c1, c2 = st.columns(2)
     with c1:
         radar_ds = st.selectbox("Radar comparison dataset", options=datasets, index=0)
@@ -53,12 +83,7 @@ def render() -> None:
             categories = ["Precision", "Recall", "F1", "1 - FAR"]
             fig_radar = go.Figure()
             for _, row in sub_radar.iterrows():
-                vals = [
-                    float(row["precision"]),
-                    float(row["recall"]),
-                    float(row["f1"]),
-                    float(row["1 - FAR"]),
-                ]
+                vals = [float(row["precision"]), float(row["recall"]), float(row["f1"]), float(row["1 - FAR"])]
                 fig_radar.add_trace(
                     go.Scatterpolar(
                         r=vals + [vals[0]],
@@ -71,7 +96,7 @@ def render() -> None:
             fig_radar.update_layout(
                 title=f"Multi-Metric Profile ({radar_ds})",
                 polar={"radialaxis": {"visible": True, "range": [0, 1], "gridcolor": PALETTE["border"]}},
-                height=380,
+                height=370,
             )
             st.plotly_chart(fig_radar, use_container_width=True)
 
@@ -89,10 +114,9 @@ def render() -> None:
                 title="False Alarms on Normal Load Changes (Lower is Better)",
                 labels={"method": "Method", "load_change_false_alarms": "False Alarm Windows"},
             )
-            fig_fa.update_layout(height=380)
+            fig_fa.update_layout(height=370)
             st.plotly_chart(fig_fa, use_container_width=True)
 
-    # 3. Optional extra columns: ROC-AUC and per-fault recall
     extra_cols = st.columns(2)
     with extra_cols[0]:
         if kpis["has_roc_auc"]:
@@ -104,10 +128,9 @@ def render() -> None:
                 color="method",
                 barmode="group",
                 title="ROC-AUC by Dataset and Method",
-                labels={"dataset": "Dataset Group", "roc_auc": "ROC-AUC"},
             )
             fig_auc.update_yaxes(range=[0, 1.05])
-            fig_auc.update_layout(height=340)
+            fig_auc.update_layout(height=330)
             st.plotly_chart(fig_auc, use_container_width=True)
 
     with extra_cols[1]:
@@ -127,21 +150,66 @@ def render() -> None:
                     facet_col="dataset",
                     barmode="group",
                     title="Per-Fault-Type Recall",
-                    labels={"fault_type": "Fault Type", "fault_recall": "Recall"},
                 )
                 fig_fault.update_yaxes(range=[0, 1.05])
-                fig_fault.update_layout(height=340)
+                fig_fault.update_layout(height=330)
                 st.plotly_chart(fig_fault, use_container_width=True)
 
-    # 4. Full sortable table
+    st.subheader("Interactive Threshold What-If (Bundled CWRU Samples)")
+    scores, labels = _bundled_cwru_scores()
+    thresh = st.slider("Defect Energy Ratio Threshold", 0.02, 0.60, 0.20, 0.02)
+    what_if = compute_threshold_what_if(scores, labels, thresh)
+
+    w1, w2, w3, w4 = st.columns(4)
+    with w1:
+        render_kpi_card("Precision", f"{what_if['precision']:.3f}")
+    with w2:
+        render_kpi_card("Recall", f"{what_if['recall']:.3f}")
+    with w3:
+        render_kpi_card("False Alarm Rate", f"{what_if['false_alarm_rate']:.3f}", accent=PALETTE["amber"])
+    with w4:
+        render_kpi_card("F1 Score", f"{what_if['f1']:.3f}", accent=PALETTE["teal"])
+
+    wi_c1, wi_c2 = st.columns(2)
+    with wi_c1:
+        cm = [[what_if["tn"], what_if["fp"]], [what_if["fn"], what_if["tp"]]]
+        fig_cm = go.Figure(
+            data=go.Heatmap(
+                z=cm,
+                x=["Pred Normal", "Pred Anomaly"],
+                y=["True Normal", "True Anomaly"],
+                text=cm,
+                texttemplate="%{text}",
+                colorscale="Teal",
+                showscale=False,
+            )
+        )
+        fig_cm.update_layout(title="Confusion Matrix", height=300)
+        st.plotly_chart(fig_cm, use_container_width=True)
+
+    with wi_c2:
+        pr_df = what_if["pr_curve"]
+        fig_pr = go.Figure()
+        fig_pr.add_trace(go.Scatter(x=pr_df["recall"], y=pr_df["precision"], mode="lines", name="PR Curve", line={"color": PALETTE["cyan"]}))
+        fig_pr.add_trace(
+            go.Scatter(
+                x=[what_if["recall"]],
+                y=[what_if["precision"]],
+                mode="markers",
+                name=f"Threshold {thresh:.2f}",
+                marker={"color": PALETTE["amber"], "size": 12},
+            )
+        )
+        fig_pr.update_layout(title="Precision-Recall Curve", xaxis_title="Recall", yaxis_title="Precision", height=300)
+        st.plotly_chart(fig_pr, use_container_width=True)
+
     st.subheader("Full Benchmark Table (`results/metrics.csv`)")
-    col_cfg = {}
-    for col in df.select_dtypes(include="number").columns:
-        fmt = "%.0f" if col in ("load_change_false_alarms", "llm_calls") else "%.4f"
-        col_cfg[col] = st.column_config.NumberColumn(col, format=fmt)
+    col_cfg = {
+        col: st.column_config.NumberColumn(col, format="%.0f" if col in ("load_change_false_alarms", "llm_calls") else "%.4f")
+        for col in df.select_dtypes(include="number").columns
+    }
     st.dataframe(df, use_container_width=True, column_config=col_cfg, hide_index=True)
 
-    # 5. Documented limitations
     with st.expander("Known Limitations (from docs/DECISIONS.md & README.md)", expanded=True):
         st.markdown(
             """

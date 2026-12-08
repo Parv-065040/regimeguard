@@ -58,10 +58,15 @@ def resolve_llm_config(
         resolved_key = (api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")).strip()
         if not resolved_key:
             return LLMConfig(provider="none", model="deterministic-fallback")
-        resolved_model = model or os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+        resolved_model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         return LLMConfig(provider="gemini", model=resolved_model, api_key=resolved_key)
 
     return LLMConfig(provider="none", model="deterministic-fallback")
+
+
+def _ensure_writable_crewai_llm_env() -> None:
+    """Ensure crewAI's startup credential/trace directory is writable."""
+    _ensure_writable_crewai_env()
 
 
 def _ensure_writable_crewai_env() -> None:

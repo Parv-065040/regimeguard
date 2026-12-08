@@ -396,6 +396,8 @@ def run_pipeline(
         "run_dir": str(run_logger.run_dir),
     }
     crew.summarize_run(summary)
+    summary["agent_telemetry"] = crew.get_telemetry()
+    run_logger.write_metadata(summary)
     return PipelineResult(
         recording_id=recording.recording_id,
         dataset=recording.dataset,
