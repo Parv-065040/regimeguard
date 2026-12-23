@@ -47,7 +47,7 @@ def test_run_pipeline_offline_routes_cwru_fft_and_skab_zscore(tmp_path: Path) ->
     cfg["paths"]["runs_dir"] = str(tmp_path / "runs")
 
     cwru_ref, cwru_tgt = _cwru_pair()
-    res_cwru = run_pipeline(cwru_tgt, [cwru_ref], cfg, llm_provider="none", decision_backend="heuristic")
+    res_cwru = run_pipeline(cwru_tgt, [cwru_ref], cfg, llm_provider="none", decision_backend="heuristic", offline=True)
     assert isinstance(res_cwru, PipelineResult)
     assert res_cwru.method_selected == "fft"
     assert res_cwru.llm_call_count == 0
@@ -57,7 +57,7 @@ def test_run_pipeline_offline_routes_cwru_fft_and_skab_zscore(tmp_path: Path) ->
     assert len(list(res_cwru.run_dir.glob("*.md"))) >= 5
 
     skab_ref, skab_tgt = _skab_pair()
-    res_skab = run_pipeline(skab_tgt, [skab_ref], cfg, llm_provider="none", decision_backend="heuristic")
+    res_skab = run_pipeline(skab_tgt, [skab_ref], cfg, llm_provider="none", decision_backend="heuristic", offline=True)
     assert res_skab.method_selected == "zscore"
     assert any(w.decision.regime_status == "anomaly" for w in res_skab.window_results)
 

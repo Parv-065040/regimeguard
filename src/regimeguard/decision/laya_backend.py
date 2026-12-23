@@ -34,15 +34,31 @@ class LayaWindowSchema(BaseModel):
     needs_human_review: bool
 
 
-def _format_evidence_prompt(evidence: WindowEvidence) -> str:
-    """Render numeric window evidence as compact text for Laya classification."""
+def _format_evidence_prompt(
+    evidence: WindowEvidence,
+    zscore_threshold: float = 3.5,
+    defect_threshold: float = 0.20,
+) -> str:
+    """Render numeric window evidence with calibrated threshold context for Laya classification."""
     regime = evidence.regime_match.regime_name or "unmatched"
+    defect_exceeded = evidence.defect_energy_ratio >= defect_threshold
+    z_exceeded = evidence.zscore_max >= zscore_threshold
+    fault_hint = (
+        "FAULT_SIGNATURE_EXCEEDED -> anomaly"
+        if (defect_exceeded if evidence.method_used == "fft" else (z_exceeded or defect_exceeded))
+        else ("UNSEEN_REGIME_NO_FAULT -> new_state" if not evidence.regime_match.is_known else "NORMAL -> known_state")
+    )
     return (
-        f"method={evidence.method_used}; regime={regime}; "
-        f"regime_known={evidence.regime_match.is_known}; "
-        f"regime_distance={evidence.regime_match.distance:.2f}; "
-        f"zscore_max={evidence.zscore_max:.2f}; "
-        f"defect_energy_ratio={evidence.defect_energy_ratio:.3f}"
+        f"Industrial machine sensor window ({evidence.method_used} mode). "
+        f"Matched regime={regime}, regime_known={evidence.regime_match.is_known}, "
+        f"regime_distance={evidence.regime_match.distance:.2f}. "
+        f"zscore_max={evidence.zscore_max:.2f} (threshold={zscore_threshold:.2f}, exceeded={z_exceeded}). "
+        f"bearing_defect_energy_ratio={evidence.defect_energy_ratio:.3f} "
+        f"(fault_threshold={defect_threshold:.2f}, exceeded={defect_exceeded}). "
+        f"Rules: if fault threshold is exceeded -> regime_status='anomaly', high severity_level (3-4), needs_human_review=True; "
+        f"else if regime_known is False -> regime_status='new_state', severity_level=1, needs_human_review=True; "
+        f"else -> regime_status='known_state', severity_level=0, needs_human_review=False. "
+        f"Signal assessment: {fault_hint}."
     )
 
 
@@ -53,6 +69,8 @@ class LayaDecisionEngine(DecisionEngine):
         self.config = config or {}
         self.offline_mode = bool(self.config.get("offline_mode", False))
         self.model_id = self.config.get("laya_model")
+        self.zscore_threshold = float(self.config.get("zscore_anomaly_threshold", 3.5))
+        self.defect_threshold = float(self.config.get("defect_energy_anomaly_threshold", 0.20))
         self._fallback = HeuristicDecisionEngine(self.config)
         self._agent: Any = None
         self._load_attempted = False
@@ -67,8 +85,14 @@ class LayaDecisionEngine(DecisionEngine):
         try:
             import laya
 
-            kwargs = {"model_id_or_path": self.model_id} if self.model_id else {}
-            self._agent = laya.load(**kwargs)
+            kwargs: dict[str, Any] = {"threads": 1}
+            if self.model_id:
+                kwargs["model_id_or_path"] = self.model_id
+            try:
+                self._agent = laya.load(**kwargs)
+            except TypeError:
+                kwargs.pop("threads", None)
+                self._agent = laya.load(**kwargs)
         except Exception:
             self._agent = None
         return self._agent
@@ -93,9 +117,10 @@ class LayaDecisionEngine(DecisionEngine):
         try:
             import laya
 
+            prompt = _format_evidence_prompt(evidence, self.zscore_threshold, self.defect_threshold)
             res = laya.decide(
                 agent,
-                _format_evidence_prompt(evidence),
+                prompt,
                 schema=LayaWindowSchema,
                 return_details=True,
             )
@@ -107,7 +132,7 @@ class LayaDecisionEngine(DecisionEngine):
                 severity=round(max(0.0, min(1.0, float(vals["severity_level"]) / 4.0)), 4),
                 needs_human_review=bool(vals["needs_human_review"]),
                 confidence=round(max(0.0, min(1.0, float(mean_conf))), 4),
-                rationale=_format_evidence_prompt(evidence),
+                rationale=prompt,
                 backend="laya",
             )
         except Exception:
